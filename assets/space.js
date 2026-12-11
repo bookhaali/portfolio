@@ -1,0 +1,1378 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const OB = window.ATLAS_DATA, DIET = window.DIET_DATA, CAN = window.CANCER_DATA, CEN = window.ISO_CENTROIDS;
+const DEG = Math.PI / 180, R = 1;
+const ACCENT = 0x8DB0E4, HI = 0xF7F8FA, WARM = 0xD98A6E, COOL = 0x6FB1E0;
+const REGION_COLORS = { 'African': 0xD9A05C, 'Americas': 0x7FA8D6, 'Eastern Mediterranean': 0xC98A70, 'European': 0x9C92D6, 'South-East Asia': 0x7BBFA0, 'Western Pacific': 0xD08294 };   // brand-adjacent, evenly desaturated
+const regionColor = r => REGION_COLORS[r] != null ? REGION_COLORS[r] : 0x9C9B91;
+function llToV3(lon, lat, r = R) { const phi = (90 - lat) * DEG, theta = (lon + 180) * DEG; return new THREE.Vector3(-r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta)); }
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = t => t * t * (3 - 2 * t);
+const ext = (a, k) => a.reduce((o, d) => ({ min: Math.min(o.min, d[k]), max: Math.max(o.max, d[k]) }), { min: Infinity, max: -Infinity });
+const remap = (v, r, a, b) => a + (v - r.min) / ((r.max - r.min) || 1) * (b - a);
+
+// ---- renderer / scene / camera ----
+const canvas = document.getElementById('space');
+const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const MOBILE = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: !MOBILE, powerPreference: 'high-performance' }); }
+catch (e) { document.documentElement.classList.remove('webgl-ok'); const _l = document.getElementById('loader'); if (_l) _l.style.display = 'none'; throw e; }
+renderer.setPixelRatio(Math.min(MOBILE ? 1.5 : 2, devicePixelRatio || 1));
+renderer.setSize(innerWidth, innerHeight); renderer.setClearColor(0x0D0D0C, 1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x0D0D0C, 0.03);   // far worlds fade into space (declutter)
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.05, 760);
+camera.position.set(0, 0.3, 3.3);
+const BF = () => innerWidth / innerHeight < 0.8 ? 47 : 42;   // base FOV: wider on portrait so worlds fill the screen
+scene.add(new THREE.AmbientLight(0xffffff, 0.34));
+const sun = new THREE.DirectionalLight(0xffffff, 1.45); sun.position.set(5, 2.5, 4); scene.add(sun);
+const rimLight = new THREE.DirectionalLight(0x7DA8E8, 0.55); rimLight.position.set(-5.5, 2.8, -4.5); scene.add(rimLight);
+
+// note: post-processing bloom was tried and rejected: the composer's linear-space blending
+// lifts every faint additive sprite (nebulae, glows) and washes the corridor grey.
+// Direct ACES tone mapping keeps the deep black frame and still rolls highlights off softly.
+const render = () => renderer.render(scene, camera);
+
+// soft round sprite for point clouds (default gl points are hard squares)
+const dotTex = (() => { const S = 64, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d'); const g = c.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(255,255,255,.85)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, S, S); return new THREE.CanvasTexture(cv); })();
+
+(function stars() {
+  const n = MOBILE ? 2600 : 5000, pos = new Float32Array(n * 3); let s = 7; const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  for (let i = 0; i < n; i++) { const u = rnd() * 2 - 1, t = rnd() * 6.2832, q = Math.sqrt(1 - u * u), r = 30 + rnd() * 200; pos[i * 3] = r * q * Math.cos(t); pos[i * 3 + 1] = r * u; pos[i * 3 + 2] = r * q * Math.sin(t); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 0.16, sizeAttenuation: true, transparent: true, opacity: 0.85, fog: false, map: dotTex, depthWrite: false })));
+})();
+
+// ---- deep field: bright twinkling stars in brand hues + a corridor of nebulae ----
+let twinkleMat = null;
+(function brightStars() {
+  const STAR_COLS = [0xFFFFFF, 0xBCD4F5, 0xF5E1C2, 0x9EC0EE, 0xE0A24A, 0x6FC8A3];
+  const n = 520, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), ph = new Float32Array(n);
+  let s = 23; const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  const c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const u = rnd() * 2 - 1, t = rnd() * 6.2832, q = Math.sqrt(1 - u * u), r = 40 + rnd() * 260;
+    pos[i * 3] = r * q * Math.cos(t); pos[i * 3 + 1] = r * u; pos[i * 3 + 2] = r * q * Math.sin(t) - 120;
+    c.setHex(STAR_COLS[(rnd() * STAR_COLS.length) | 0]); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; ph[i] = rnd() * 6.2832;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('ph', new THREE.BufferAttribute(ph, 1));
+  twinkleMat = new THREE.ShaderMaterial({
+    uniforms: { uT: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    vertexShader: 'attribute float ph; attribute vec3 color; varying vec3 vC; uniform float uT; void main(){ vC=color; vec4 mv=modelViewMatrix*vec4(position,1.0); float tw=0.55+0.45*sin(uT*1.6+ph); gl_PointSize=(2.0+5.5*tw)*(180.0/-mv.z); gl_Position=projectionMatrix*mv; }',
+    fragmentShader: 'varying vec3 vC; void main(){ vec2 d=gl_PointCoord-0.5; float a=smoothstep(0.5,0.0,length(d)); gl_FragColor=vec4(vC, a); }'
+  });
+  scene.add(new THREE.Points(g, twinkleMat));
+})();
+
+function nebulaTexture(hex) {
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+  const col = new THREE.Color(hex), r = (col.r * 255) | 0, g = (col.g * 255) | 0, b = (col.b * 255) | 0;
+  const grad = c.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  grad.addColorStop(0, `rgba(${r},${g},${b},0.9)`); grad.addColorStop(0.35, `rgba(${r},${g},${b},0.35)`); grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+  c.fillStyle = grad; c.fillRect(0, 0, S, S);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const nebulaTex = { blue: nebulaTexture(0x2E5C9E), warm: nebulaTexture(0x7A4A38), teal: nebulaTexture(0x2E6E5E), violet: nebulaTexture(0x4A3E7A) };
+function addNebula(hex, size, x, y, z, opacity) {
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: hex, transparent: true, opacity: opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  m.scale.set(size, size, 1); m.position.set(x, y, z); scene.add(m); return m;
+}
+// scatter soft clouds down the corridor so the void has depth and colour
+addNebula(nebulaTex.blue, 70, -34, 14, -30, 0.16); addNebula(nebulaTex.warm, 54, 40, -20, -70, 0.13);
+addNebula(nebulaTex.teal, 60, -30, -16, -120, 0.12); addNebula(nebulaTex.violet, 64, 36, 22, -180, 0.12);
+addNebula(nebulaTex.blue, 80, 0, 0, -250, 0.10); addNebula(nebulaTex.warm, 46, -44, 24, -210, 0.10);
+
+// ---- reusable atmosphere shell (fresnel rim glow) ----
+function atmosphere(radius, hex, power, intensity, side) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uC: { value: new THREE.Color(hex) }, uP: { value: power }, uI: { value: intensity } },
+    transparent: true, blending: THREE.AdditiveBlending, side: side || THREE.BackSide, depthWrite: false,
+    vertexShader: 'varying vec3 vN; varying vec3 vP; void main(){ vN=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(position,1.0); vP=mv.xyz; gl_Position=projectionMatrix*mv; }',
+    fragmentShader: 'uniform vec3 uC; uniform float uP; uniform float uI; varying vec3 vN; varying vec3 vP; void main(){ vec3 vd=normalize(-vP); float f=pow(1.0-abs(dot(vN,vd)),uP); gl_FragColor=vec4(uC, f*uI); }'
+  });
+  return new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 48), mat);
+}
+
+// ---- reusable planet (body + atmosphere + optional ring + orbiting moons) as scenery ----
+const orbiters = [];
+function makePlanet(parent, opt) {
+  const g = new THREE.Group(); g.position.set(opt.x || 0, opt.y || 0, opt.z || 0);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(opt.r, 48, 48), new THREE.MeshStandardMaterial({ color: opt.color, roughness: 0.9, metalness: 0.05, emissive: opt.emissive != null ? opt.emissive : 0x0c0c0c, emissiveIntensity: 0.4 }));
+  g.add(body); g.userData.spin = body;
+  g.add(atmosphere(opt.r * 1.14, opt.glow != null ? opt.glow : opt.color, 3.0, opt.glowI != null ? opt.glowI : 0.8));
+  if (opt.ring) { const ring = new THREE.Mesh(new THREE.RingGeometry(opt.r * 1.5, opt.r * 2.2, 72), new THREE.MeshBasicMaterial({ color: opt.ring, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.set(1.18, 0.35, 0); g.add(ring); }
+  if (opt.moons) for (let k = 0; k < opt.moons; k++) { const mo = new THREE.Mesh(new THREE.SphereGeometry(opt.r * (0.12 + 0.06 * k), 20, 20), new THREE.MeshStandardMaterial({ color: 0xb8b4ac, roughness: 1 })); g.add(mo); orbiters.push({ moon: mo, a: k * 2.1, speed: 0.004 + k * 0.0017, rx: opt.r * (2.3 + k * 0.9), rz: opt.r * (2.3 + k * 0.9), ry: opt.r * (0.7 + 0.3 * k), tilt: 0.4 * k }); }
+  parent.add(g); return g;
+}
+function updateOrbiters(f60) { for (const o of orbiters) { o.a += o.speed * (f60 || 1); o.moon.position.set(Math.cos(o.a) * o.rx, Math.sin(o.a) * o.ry + o.tilt, Math.sin(o.a) * o.rz); } }
+
+function makeLabel(text, { size = 0.3, color = '#ECEBE4' } = {}) {
+  const fs = 110, pad = 16, c = document.createElement('canvas'), ctx = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  function draw(t) {
+    ctx.font = `700 ${fs}px Open Sans, sans-serif`; c.width = Math.ceil(ctx.measureText(t).width) + pad * 2; c.height = fs + pad * 2;
+    ctx.font = `700 ${fs}px Open Sans, sans-serif`; ctx.clearRect(0, 0, c.width, c.height); ctx.fillStyle = color; ctx.textBaseline = 'middle'; ctx.fillText(t, pad, c.height / 2);
+    tex.needsUpdate = true; spr.scale.set(size * c.width / c.height, size, 1); spr.userData.text = t;
+  }
+  draw(text); spr.userData.kind = 'label'; spr.userData.set = draw; return spr;
+}
+const hiMat = new THREE.MeshBasicMaterial({ color: HI });
+
+// ---- info panel ----
+const panel = document.getElementById('panel'), pName = document.getElementById('p-name'), pRegion = document.getElementById('p-region'), pVal = document.getElementById('p-val');
+const sparkCanvas = document.getElementById('p-spark'), sctx = sparkCanvas.getContext('2d');
+function drawSpark(series, hiIdx, color) {
+  const W = sparkCanvas.width, H = sparkCanvas.height, n = series.length, pad = 4;
+  sctx.clearRect(0, 0, W, H); if (!series || n < 2) return;
+  const mx = Math.max.apply(null, series), mn = Math.min.apply(null, series.concat(0));
+  const X = i => pad + (i / (n - 1)) * (W - pad * 2), Y = v => H - pad - ((v - mn) / ((mx - mn) || 1)) * (H - pad * 2);
+  sctx.strokeStyle = '#6E6D64'; sctx.lineWidth = 1; sctx.beginPath(); sctx.moveTo(X(0), Y(series[0])); sctx.lineTo(X(n - 1), Y(series[0])); sctx.stroke();
+  sctx.strokeStyle = color || '#8DB0E4'; sctx.lineWidth = 1.6; sctx.beginPath();
+  for (let i = 0; i < n; i++) { const x = X(i), y = Y(series[i]); i ? sctx.lineTo(x, y) : sctx.moveTo(x, y); } sctx.stroke();
+  sctx.fillStyle = '#ECEBE4'; sctx.beginPath(); sctx.arc(X(clamp(hiIdx, 0, n - 1)), Y(series[clamp(hiIdx, 0, n - 1)]), 2.6, 0, 7); sctx.fill();
+}
+function showInfo(o) {
+  if (!o) { panel.classList.remove('show'); return; }
+  pName.textContent = o.name; pRegion.textContent = o.sub || ''; pVal.innerHTML = o.valHTML || '';
+  if (o.series) drawSpark(o.series, o.hiIdx == null ? o.series.length - 1 : o.hiIdx, o.color); else sctx.clearRect(0, 0, sparkCanvas.width, sparkCanvas.height);
+  panel.classList.add('show');
+}
+
+// ---- shared state ----
+let tNorm = 1, pop = 'adol', csex = 'both', lag = 0;
+let introActive = false, introStart = 0; const introFrom = new THREE.Vector3(0.6, 3.0, 12);
+const warpBack = location.search.indexOf('warp=back') >= 0; let arriveActive = true, arriveT0 = 0; const ARRIVE_START = new THREE.Vector3(0, 10, -560);
+if (arriveActive) { document.body.classList.add('story-on'); document.body.style.overflow = 'hidden'; const _i0 = document.getElementById('intro'); if (_i0) _i0.classList.add('gone'); }
+function showArrivalCue() { const el = document.getElementById('intro'); if (!el) return; document.documentElement.classList.remove('arriving'); el.classList.remove('gone'); const hide = () => { el.classList.add('gone'); removeEventListener('wheel', hide); removeEventListener('pointerdown', hide); removeEventListener('scroll', hide); }; addEventListener('wheel', hide, { passive: true }); addEventListener('pointerdown', hide); addEventListener('scroll', hide, { passive: true }); }
+const obIdx = () => Math.round(tNorm * (OB.layers[pop].years.length - 1));
+const dietIdx = () => Math.round(tNorm * (DIET.yearsF.length - 1));
+const canIdx = () => Math.round(tNorm * (CAN.years.length - 1));
+const prevMaxCache = {};
+function obPrevMax(d) { if (prevMaxCache[d]) return prevMaxCache[d]; let m = 0; for (const k in OB.countries) { const r = OB.countries[k][d]; if (r) for (const v of r.series) if (v > m) m = v; } return prevMaxCache[d] = m; }
+
+function countryTip(iso, idx) {
+  const c = OB.countries[iso], r = c[pop], ag = pop === 'adol' ? 'ages 5-19' : 'ages 20+';
+  return { name: c.name, sub: c.region + ' · ' + ag, valHTML: r ? r.series[idx].toFixed(1) + '%<small> &nbsp;' + ag + ' · ' + OB.layers[pop].years[idx] + '</small>' : 'no estimate', series: r ? r.series : null, hiIdx: idx };
+}
+
+// ====================================================================
+// 1. EARTH
+// ====================================================================
+const globePivot = new THREE.Group(); scene.add(globePivot);
+const globe = new THREE.Group(); globePivot.add(globe);
+const loader = document.getElementById('loader');
+sun.position.set(2.6, 2, 6);   // light the camera-facing (day) side
+function finishEarth() {
+  const fill = document.getElementById('loader-fill'); if (fill) fill.style.width = '100%';
+  loader.classList.add('gone');
+  if (REDUCE) {   // vestibular safety: no auto camera flight, land directly on Earth
+    introActive = false; if (warpBack) document.getElementById('intro').classList.add('gone'); else showArrivalCue();
+    curTarget.copy(STATIONS[0].camTarget); curStation = 0; onStation(0); setTime(1);
+    try { scrollTo(0, 0); } catch (e) {} return;
+  }
+  if (arriveActive && REDUCE) { arriveActive = false; const _w = document.getElementById('warp-fade'); if (_w) _w.style.opacity = '0'; document.body.classList.remove('story-on'); document.body.style.overflow = ''; }
+  if (arriveActive) { if (warpFade) warpFade.style.opacity = '1'; arriveT0 = performance.now(); try { scrollTo(0, 0); } catch (e) {} return; }
+  introActive = true; introStart = performance.now(); try { scrollTo(0, 0); } catch (e) {}
+}
+// progressive earth: a 124 KB preview unblocks the loader fast, a 244 KB 2048px texture follows
+// within a moment, and the full 5400px texture (1 MB WebP) swaps in last. Each step only ever
+// replaces a smaller one, so a slow connection never sees the globe get blurrier.
+new THREE.TextureLoader().load('assets/textures/earth_lo.jpg', loTex => {
+  loTex.colorSpace = THREE.SRGBColorSpace; loTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  renderer.initTexture(loTex);
+  const earthMat = new THREE.MeshStandardMaterial({ map: loTex, roughness: 0.86, metalness: 0 });
+  globe.add(new THREE.Mesh(new THREE.SphereGeometry(R, 96, 96), earthMat));
+  finishEarth();
+  let level = 0;
+  const swapIn = (url, lv) => new THREE.TextureLoader().load(url, tex => {
+    if (lv <= level) { tex.dispose(); return; }
+    tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    renderer.initTexture(tex);
+    const old = earthMat.map; earthMat.map = tex; earthMat.needsUpdate = true; level = lv; if (old) old.dispose();
+  });
+  swapIn('assets/textures/earth_mid.webp', 1);
+  swapIn('assets/textures/earth.webp', 2);
+}, ev => { if (ev.lengthComputable) { const p = Math.round(ev.loaded / ev.total * 100); const el = document.getElementById('loader-txt'); if (el) el.textContent = 'loading earth ' + p + '%'; const fill = document.getElementById('loader-fill'); if (fill) fill.style.width = p + '%'; } });
+globe.add(atmosphere(R * 1.025, 0x9EC0EE, 2.4, 0.85));   // tight rim
+globe.add(atmosphere(R * 1.16, 0x4F86C6, 3.2, 0.9));      // soft halo
+const spikeMat = new THREE.MeshBasicMaterial({ color: ACCENT });   // shared default (kept for refs)
+const spikeGeo = new THREE.CylinderGeometry(0.0038, 0.0072, 1, 6); spikeGeo.translate(0, 0.5, 0);
+// value -> colour: cool teal (low) -> blue -> warm -> hot
+const spikeCool = new THREE.Color(0x5FC9C0), spikeMidC = new THREE.Color(0x8DB0E4), spikeWarmC = new THREE.Color(0xE0A24A), spikeHotC = new THREE.Color(0xE8743B);
+function spikeColor(t, out) { if (t < 0.4) out.lerpColors(spikeCool, spikeMidC, t / 0.4); else if (t < 0.75) out.lerpColors(spikeMidC, spikeWarmC, (t - 0.4) / 0.35); else out.lerpColors(spikeWarmC, spikeHotC, (t - 0.75) / 0.25); return out; }
+const spikes = []; const spikeGroup = new THREE.Group(); globe.add(spikeGroup);
+for (const iso in OB.countries) {
+  const c = OB.countries[iso], cen = CEN[iso]; if (!cen || (!c.adol && !c.adult)) continue;
+  const base = llToV3(cen[0], cen[1], R), mat = new THREE.MeshBasicMaterial({ color: ACCENT }), m = new THREE.Mesh(spikeGeo, mat);
+  m.position.copy(base); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), base.clone().normalize());
+  m.scale.y = 0.02; m.userData = { iso, cur: 0.02, target: 0.02, mat0: mat, tip: () => countryTip(iso, obIdx()) };
+  spikeGroup.add(m); spikes.push(m);
+}
+// hottest-country live highlight (the leader changes as the years play)
+const hotMarker = new THREE.Mesh(new THREE.SphereGeometry(0.02, 16, 16), new THREE.MeshBasicMaterial({ color: 0xF5C16B })); hotMarker.visible = false; globe.add(hotMarker);
+const hotLabel = makeLabel(' ', { size: 0.075, color: '#E8743B' }); hotLabel.visible = false; globe.add(hotLabel);
+// some stops use none of the controls; the bar then hides instead of showing as an empty box
+{ const bar = document.querySelector('.controls');
+  if (bar && window.MutationObserver) {
+    const check = () => bar.classList.toggle('empty', ![...bar.children].some(c => getComputedStyle(c).display !== 'none'));
+    new MutationObserver(check).observe(bar, { subtree: true, attributes: true, attributeFilter: ['style', 'class'] }); check();
+  } }
+// the first screen is only Earth and the name: the "highest" label waits for the first scroll, like the rest of the data
+const introUp = () => { const el = document.getElementById('intro'); return !!el && !el.classList.contains('gone'); };
+// on a phone held upright the label cannot fit beside the globe and runs off the screen, so it stays hidden there
+const hotFits = () => innerWidth >= 640 || innerWidth > innerHeight;
+addEventListener('resize', () => { if (hotSpike) hotMarker.visible = hotLabel.visible = !introUp() && hotFits(); });
+{ const el = document.getElementById('intro'); if (el && window.MutationObserver) new MutationObserver(() => { if (hotSpike) hotMarker.visible = hotLabel.visible = !introUp() && hotFits(); }).observe(el, { attributes: true, attributeFilter: ['class'] }); }
+let hotSpike = null, hotIso = null;
+const _spikeCol = new THREE.Color();
+function refreshSpikes() {
+  const cmax = obPrevMax(pop) || 1, kH = 0.34 / cmax, idx = obIdx(); let maxV = -1, maxM = null, maxIso = null;
+  for (const m of spikes) {
+    const r = OB.countries[m.userData.iso][pop]; if (!r) { m.visible = false; continue; }
+    m.visible = true; const v = r.series[idx]; m.userData.target = Math.max(0.015, v * kH);
+    spikeColor(clamp(v / cmax, 0, 1), _spikeCol); m.userData.mat0.color.copy(_spikeCol);
+    if (v > maxV) { maxV = v; maxM = m; maxIso = m.userData.iso; }
+  }
+  if (maxM) { hotSpike = maxM; hotIso = maxIso; hotMarker.visible = hotLabel.visible = !introUp() && hotFits(); hotLabel.userData.set('highest  ' + OB.countries[maxIso].name + ' ' + maxV.toFixed(0) + '% · ' + (pop === 'adol' ? 'ages 5-19' : 'ages 20+')); }
+}
+const moon = new THREE.Mesh(new THREE.SphereGeometry(0.27, 48, 48), new THREE.MeshStandardMaterial({ color: 0x9a9893, roughness: 0.95 })); moon.position.set(3.4, 1.9, -7); moon.add(atmosphere(0.302, 0x9EC0EE, 3.2, 0.22)); scene.add(moon);
+
+// ====================================================================
+// 2. SCATTER (burden x velocity) - stable, pin-select
+// ====================================================================
+const SCATTER = new THREE.Vector3(0, 0, -22);
+const scatterGroup = new THREE.Group(); scatterGroup.position.copy(SCATTER); scene.add(scatterGroup);
+const scatterSpin = new THREE.Group(); scatterGroup.add(scatterSpin);
+const ptGeo = new THREE.SphereGeometry(0.06, 16, 16);
+const regionMatCache = {}; const regionMat = r => regionMatCache[r] || (regionMatCache[r] = new THREE.MeshBasicMaterial({ color: regionColor(r) }));
+const REGION_Z = { 'African': 2.4, 'Americas': 1.4, 'Eastern Mediterranean': 0.5, 'European': -0.5, 'South-East Asia': -1.4, 'Western Pacific': -2.4 };
+const hashJit = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000 - 0.5; };
+let scatterPoints = [];
+function disposeChildren(group, keepGeos, keepMats) {
+  while (group.children.length) {
+    const ch = group.children.pop();
+    ch.traverse(o => {
+      if (o.geometry && (!keepGeos || !keepGeos.has(o.geometry))) o.geometry.dispose();
+      const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (const mt of mats) {
+        if (keepMats && keepMats.has(mt)) continue;
+        if (mt.map) mt.map.dispose();
+        mt.dispose();
+      }
+    });
+  }
+}
+function buildScatter() {
+  disposeChildren(scatterSpin, new Set([ptGeo]), new Set([hiMat, ...Object.values(regionMatCache)]));
+  scatterPoints = []; const recs = [];
+  for (const iso in OB.countries) { const c = OB.countries[iso], r = c[pop]; if (!r || r.aapc == null) continue; recs.push({ iso, base: r.series[0], end: r.series[r.series.length - 1], aapc: r.aapc, region: c.region }); }
+  const xR = ext(recs, 'end'), yR = ext(recs, 'aapc');
+  // floor grid + zero (no-change) reference plane
+  const gl = []; for (let g = 0; g <= 6; g++) { const t = -3.3 + g * 1.1; gl.push(new THREE.Vector3(-3.4, -2.7, t), new THREE.Vector3(3.4, -2.7, t), new THREE.Vector3(t, -2.7, -3.3), new THREE.Vector3(t, -2.7, 3.3)); }
+  scatterSpin.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(gl), new THREE.LineBasicMaterial({ color: 0x232220 })));
+  const y0 = remap(0, yR, -2.4, 2.4);   // aapc = 0 (no change)
+  scatterSpin.add(new THREE.Mesh(new THREE.PlaneGeometry(6.8, 6.6), new THREE.MeshBasicMaterial({ color: 0x6FB1E0, transparent: true, opacity: 0.05, side: THREE.DoubleSide })).translateY(y0).rotateX(-Math.PI / 2));
+  for (const d of recs) {
+    const mat = regionMat(d.region), m = new THREE.Mesh(ptGeo, mat);
+    m.position.set(remap(d.end, xR, -3.2, 3.2), remap(d.aapc, yR, -2.4, 2.4), (REGION_Z[d.region] || 0) + hashJit(d.iso) * 0.7);
+    m.scale.setScalar(0.55 + (d.end / (xR.max || 1)) * 1.3);
+    m.userData = { iso: d.iso, mat0: mat, tip: () => countryTip(d.iso, OB.layers[pop].years.length - 1) };
+    scatterSpin.add(m); scatterPoints.push(m);
+  }
+  scatterSpin.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-3.4, -2.7, -3.3), new THREE.Vector3(3.4, -2.7, -3.3), new THREE.Vector3(-3.4, -2.7, -3.3), new THREE.Vector3(-3.4, 2.7, -3.3)]), new THREE.LineBasicMaterial({ color: 0x3A3934 })));
+  const lx = makeLabel('current burden →', { size: 0.32, color: '#9C9B91' }); lx.position.set(1.6, -2.95, -3.3); scatterSpin.add(lx);
+  const ly = makeLabel('rising →', { size: 0.32, color: '#9C9B91' }); ly.position.set(-3.9, 1.6, -3.3); scatterSpin.add(ly);
+  const lq = makeLabel('high and still rising', { size: 0.26, color: '#E8743B' }); lq.position.set(2.1, 2.5, 0); scatterSpin.add(lq);
+  const l0 = makeLabel('no change', { size: 0.2, color: '#6E6D64' }); l0.position.set(-3.6, y0, 0); scatterSpin.add(l0);
+}
+
+// ---- generic bar row ----
+const barGeo = new THREE.BoxGeometry(0.46, 1, 0.46); barGeo.translate(0, 0.5, 0);
+function barRow(spin, items, spacing) {
+  while (spin.children.length) spin.remove(spin.children[0]);
+  const out = [];
+  items.forEach((it, i) => {
+    const x = (i - (items.length - 1) / 2) * (spacing || 0.92);
+    const mat = new THREE.MeshStandardMaterial({ color: it.color || ACCENT, roughness: 0.7 });
+    const m = new THREE.Mesh(barGeo, mat); m.position.set(x, 0, 0); m.scale.y = 0.02;
+    m.userData = { cur: 0.02, target: 0.02, mat0: mat, tip: it.tip }; spin.add(m); out.push(m);
+    const lab = makeLabel(it.label, { size: 0.3, color: '#9C9B91' }); lab.position.set(x, -0.5, 0); spin.add(lab);
+  });
+  return out;
+}
+
+// ====================================================================
+// 3. INCIDENCE SURFACE (age x year terrain - the early-onset shift)
+// ====================================================================
+const RANK = new THREE.Vector3(9, -0.5, -44);
+const rankGroup = new THREE.Group(); rankGroup.position.copy(RANK); scene.add(rankGroup);
+const rankSpin = new THREE.Group(); rankGroup.add(rankSpin);
+function surfHeightColor(t, out) { const cCool = new THREE.Color(0x244b78), cMid = new THREE.Color(0x6FB1E0), cWarm = new THREE.Color(0xD98A6E), cHot = new THREE.Color(0xE8743B); if (t < 0.45) out.lerpColors(cCool, cMid, t / 0.45); else if (t < 0.8) out.lerpColors(cMid, cWarm, (t - 0.45) / 0.35); else out.lerpColors(cWarm, cHot, (t - 0.8) / 0.2); return out; }
+function buildSurface() {
+  const segX = 60, segZ = 48, W = 6.6, D = 5.4;
+  const geo = new THREE.PlaneGeometry(W, D, segX, segZ); geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position, colors = new Float32Array(pos.count * 3), heights = new Float32Array(pos.count); let maxH = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const age = pos.getX(i) / W + 0.5, yr = pos.getZ(i) / D + 0.5;   // 0..1
+    const old = 1.0 * Math.exp(-(((age - 0.74) / 0.15) ** 2));
+    const young = (0.12 + 1.1 * yr * yr) * Math.exp(-(((age - 0.32) / 0.11) ** 2));   // early-onset ridge grows with year
+    const h = old + young; heights[i] = h; if (h > maxH) maxH = h;
+  }
+  const hs = 2.1 / maxH, col = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) { const h = heights[i] * hs; pos.setY(i, h); surfHeightColor(clamp(h / 2.1, 0, 1), col); colors[i * 3] = col.r; colors[i * 3 + 1] = col.g; colors[i * 3 + 2] = col.b; }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3)); geo.computeVertexNormals();
+  rankSpin.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.04, side: THREE.DoubleSide })));
+  rankSpin.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x0D0D0C, wireframe: true, transparent: true, opacity: 0.14 })));
+  const la = makeLabel('age  20 → 80', { size: 0.3, color: '#9C9B91' }); la.position.set(0, 0.34, D / 2 + 0.62); rankSpin.add(la);   // lifted clear of the front ridge
+  const ly = makeLabel('1990 → 2024', { size: 0.3, color: '#9C9B91' }); ly.position.set(W / 2 + 0.9, 0.05, 0); rankSpin.add(ly);
+  const t1 = makeLabel('later onset', { size: 0.26, color: '#D98A6E' }); t1.position.set(W * 0.24, 2.4, -D / 2 + 0.2); rankSpin.add(t1);
+  const t2 = makeLabel('early onset, rising', { size: 0.26, color: '#E8743B' }); t2.position.set(-W * 0.18, 2.5, D / 2 - 0.4); rankSpin.add(t2);
+}
+
+// ====================================================================
+// 4. DIET (13 risk/protective factors)
+// ====================================================================
+const DIETP = new THREE.Vector3(-9, 1.5, -66);
+const dietGroup = new THREE.Group(); dietGroup.position.copy(DIETP); scene.add(dietGroup);
+const dietSpin = new THREE.Group(); dietGroup.add(dietSpin);
+const dietFactors = DIET.factors;
+const dietGlobalMax = Math.max.apply(null, dietFactors.flatMap(f => f.series.filter(v => v != null)));
+const DIET_SHORT = { 'Fruits': 'Fruit', 'Non-starchy vegetables': 'Veg', 'Beans and legumes': 'Beans', 'Nuts and seeds': 'Nuts', 'Refined grains': 'Refined', 'Whole grains': 'Whole', 'Processed meats': 'Proc.meat', 'Unprocessed red meats': 'Red meat', 'Seafoods': 'Fish', 'Sugar-sweetened beverages': 'Sweet drinks', 'Fruit juices': 'Juice', 'Dietary fiber': 'Fiber', 'Milk': 'Milk' };
+const foodGeo = new THREE.SphereGeometry(0.32, 22, 22);
+let dietFoods = [], dietScore = null;
+function buildDiet() {
+  disposeChildren(dietSpin, new Set([foodGeo]), new Set([hiMat]));
+  dietFoods = [];
+  const prot = dietFactors.filter(f => f.role === 'Protective'), risk = dietFactors.filter(f => f.role !== 'Protective');
+  function cluster(list, cx) {
+    list.forEach((f, i) => {
+      const a = i / list.length * Math.PI * 2, r = 1.8, col = f.role === 'Protective' ? COOL : WARM;
+      const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.45, emissive: f.role === 'Protective' ? 0x0a1016 : 0x1a0d08 });
+      const m = new THREE.Mesh(foodGeo, mat);
+      m.position.set(cx + Math.cos(a) * r, Math.sin(a) * r, Math.cos(a * 1.7) * 0.5);
+      m.userData = { f, cur: 0.4, target: 0.4, mat0: mat, tip: () => ({ name: f.label, sub: f.role + ' food', valHTML: (f.series[dietIdx()] || 0).toFixed(1) + '<small> g/day &nbsp;' + DIET.yearsF[dietIdx()] + '</small>', series: f.series, hiIdx: dietIdx(), color: f.role === 'Risk' ? '#D98A6E' : '#6FB1E0' }) };
+      dietSpin.add(m); dietFoods.push(m);
+      const lab = makeLabel(DIET_SHORT[f.label] || f.label.slice(0, 7), { size: 0.21, color: '#C9C8C0' });
+      lab.position.set(m.position.x, m.position.y + 0.7, m.position.z); m.userData.lab = lab; dietSpin.add(lab);
+    });
+  }
+  cluster(prot, -3.6); cluster(risk, 3.6);
+  const pl = makeLabel('protective', { size: 0.34, color: '#6FB1E0' }); pl.position.set(-3.6, 3.1, 0); dietSpin.add(pl);
+  const rl = makeLabel('risk', { size: 0.34, color: '#D98A6E' }); rl.position.set(3.6, 3.1, 0); dietSpin.add(rl);
+  dietScore = makeLabel('39', { size: 1.15, color: '#ECEBE4' }); dietScore.position.set(0, 0.28, 0); dietSpin.add(dietScore);
+  const ss = makeLabel('diet quality / 100', { size: 0.2, color: '#9C9B91' }); ss.position.set(0, -0.55, 0); dietSpin.add(ss);
+  refreshDiet();
+}
+function refreshDiet() {
+  const idx = dietIdx();
+  for (const m of dietFoods) { const v = m.userData.f.series[idx] || 0; m.userData.target = 0.3 + Math.sqrt(v / dietGlobalMax) * 1.15; }
+  if (dietScore) { const ai = Math.round(tNorm * (DIET.aheiYearly.series.length - 1)); dietScore.userData.set(DIET.aheiYearly.series[ai].toFixed(0)); }
+}
+
+// ====================================================================
+// 5. CANCER (13 obesity-related cancers, sex toggle) - the disease world
+// ====================================================================
+const CANP = new THREE.Vector3(6, -1, -88);
+const cancerGroup = new THREE.Group(); cancerGroup.position.copy(CANP); scene.add(cancerGroup);
+const cancerSpin = new THREE.Group(); cancerGroup.add(cancerSpin);
+const cancers = CAN.causes.filter(c => c.cause !== 'Neoplasms').slice().sort((a, b) => b.both[b.both.length - 1] - a.both[a.both.length - 1]);
+const cancerMax = Math.max.apply(null, cancers.flatMap(c => c.both.concat(c.male, c.female)));
+const CW = 9, CH = 4.6, cyN = CAN.years.length;
+const cX = i => -CW / 2 + (i / (cyN - 1)) * CW, cY = v => -CH / 2 + (Math.sqrt(Math.max(0, v)) / Math.sqrt(cancerMax)) * CH;
+const CSHORT = { 'Colon and rectum cancer': 'Colorectal', 'Liver cancer due to NASH': 'Liver (NASH)', 'Multiple myeloma': 'Myeloma', 'Gallbladder and biliary tract cancer': 'Gallbladder' };
+let cancerLines = [], cancerCursor = null;
+const CDEPTH = 0.66, cZ = i => (i - (cancers.length - 1) / 2) * CDEPTH;   // lane i, tallest at the back
+function ribbonGeo(series, z) {   // filled area under the curve at depth z
+  const seg = cyN - 1, pos = new Float32Array(seg * 18); let k = 0;
+  const P = (x, y) => { pos[k++] = x; pos[k++] = y; pos[k++] = z; };
+  for (let j = 0; j < seg; j++) {
+    const x0 = cX(j), x1 = cX(j + 1), y0 = cY(series[j]), y1 = cY(series[j + 1]), b = cY(0);
+    P(x0, b); P(x0, y0); P(x1, y1); P(x0, b); P(x1, y1); P(x1, b);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); return g;
+}
+function buildCancer() {
+  disposeChildren(cancerSpin, null, new Set([hiMat]));
+  cancerLines = [];
+  // faint floor grid in the x-z plane
+  const fl = [], zb = cZ(0) - 0.4, zf = cZ(cancers.length - 1) + 0.4;
+  for (let g = 0; g <= 6; g++) { const x = cX(0) + g / 6 * CW; fl.push(new THREE.Vector3(x, cY(0), zb), new THREE.Vector3(x, cY(0), zf)); }
+  fl.push(new THREE.Vector3(cX(0), cY(0), zb), new THREE.Vector3(cX(cyN - 1), cY(0), zb), new THREE.Vector3(cX(0), cY(0), zf), new THREE.Vector3(cX(cyN - 1), cY(0), zf));
+  cancerSpin.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(fl), new THREE.LineBasicMaterial({ color: 0x232220 })));
+  cancers.forEach((c, i) => {
+    const z = cZ(i), s = c[csex], rising = s[s.length - 1] >= s[0], colHex = rising ? WARM : COOL;
+    cancerSpin.add(new THREE.Mesh(ribbonGeo(s, z), new THREE.MeshBasicMaterial({ color: colHex, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false })));
+    const pts = s.map((v, j) => new THREE.Vector3(cX(j), cY(v), z));
+    const mat = new THREE.MeshBasicMaterial({ color: colHex });
+    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, MOBILE ? 0.05 : 0.03, 6, false), mat);
+    m.userData = { c, mat0: mat, tip: () => ({ name: c.cause, sub: 'incidence /100k, ' + csex, valHTML: c[csex][canIdx()].toFixed(1) + '<small> &nbsp;' + CAN.years[canIdx()] + '</small>', series: c[csex], hiIdx: canIdx(), color: rising ? '#D98A6E' : '#6FB1E0' }) };
+    cancerSpin.add(m); cancerLines.push(m);
+    const lab = makeLabel(CSHORT[c.cause] || c.cause.replace(/ cancer| due.*/i, ''), { size: MOBILE ? 0.25 : 0.17, color: rising ? '#D98A6E' : '#6FB1E0' });
+    lab.position.set(cX(cyN - 1) + (MOBILE ? 0.32 : 0.55), cY(s[cyN - 1]) + 0.12, z); cancerSpin.add(lab);
+  });
+  cancerCursor = new THREE.Mesh(new THREE.BoxGeometry(0.03, CH * 0.55, (zf - zb)), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false }));
+  cancerCursor.position.set(cX(canIdx()), cY(0) + CH * 0.27, (zb + zf) / 2); cancerSpin.add(cancerCursor);
+  const y0 = makeLabel('1990', { size: 0.22, color: '#6E6D64' }); y0.position.set(cX(0), cY(0) - 0.4, zf); cancerSpin.add(y0);
+  const y1 = makeLabel('2021', { size: 0.22, color: '#6E6D64' }); y1.position.set(cX(cyN - 1), cY(0) - 0.4, zf); cancerSpin.add(y1);
+  const yl = makeLabel('incidence per 100k →', { size: 0.2, color: '#9C9B91' }); yl.position.set(cX(0) - (MOBILE ? 0.35 : 0.75), CH * 0.3, zf); cancerSpin.add(yl);
+  const ti = makeLabel('each ridge is one cancer', { size: 0.2, color: '#6E6D64' }); ti.position.set(0, cY(0) - 0.78, zf); cancerSpin.add(ti);   // centred, clear of the year labels
+  const wr = makeLabel('warm rising', { size: 0.2, color: '#D98A6E' }); wr.position.set(cX(0) - 0.2, CH / 2 + 0.2, zf); cancerSpin.add(wr);
+  const cf = makeLabel('cool falling', { size: 0.2, color: '#6FB1E0' }); cf.position.set(cX(0) + 1.7, CH / 2 + 0.2, zf); cancerSpin.add(cf);
+  refreshCancer();
+}
+function refreshCancer() { if (cancerCursor) cancerCursor.position.x = cX(canIdx()); }
+
+// ====================================================================
+// chart-plane helper (for lag + forecast)
+// ====================================================================
+// ---- cards with real depth: a dark glass slab behind each picture, a lit rim, and a gentle
+// tilt toward the pointer, so the panels read as objects floating in space ----
+const TILTS = [];
+function roundedShape(w, h, r) { const s = new THREE.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; }
+const SLAB_MAT = new THREE.MeshPhysicalMaterial({ color: 0x14130f, roughness: .3, metalness: .2, clearcoat: 1, clearcoatRoughness: .18 });
+const RIM_MAT = new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+function slabify(face, w, h, r) {
+  const d = Math.min(w, h) * .075, b = d * .35;
+  const geo = new THREE.ExtrudeGeometry(roundedShape(w - b * 2, h - b * 2, Math.max(.01, r - b)), { depth: d, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 4, curveSegments: 12 });
+  geo.translate(0, 0, -d - b - .01);   // the front of the slab sits just behind the picture
+  const slab = new THREE.Mesh(geo, SLAB_MAT); slab.raycast = () => {}; face.add(slab);
+  const rim = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(roundedShape(w - .012, h - .012, r).getPoints(80).map(p => new THREE.Vector3(p.x, p.y, .003))), RIM_MAT);
+  rim.raycast = () => {}; face.add(rim);
+  // glass sheen: a soft diagonal band of light, held inside the card's rounded shape, that slides as the card tilts
+  const band = document.createElement('canvas'); band.width = 512; band.height = 8; const bx = band.getContext('2d'), g = bx.createLinearGradient(0, 0, 512, 0);
+  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.42, 'rgba(255,255,255,0)'); g.addColorStop(.5, 'rgba(220,232,255,1)'); g.addColorStop(.58, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,0)'); bx.fillStyle = g; bx.fillRect(0, 0, 512, 8);
+  const bandTex = new THREE.CanvasTexture(band); bandTex.wrapS = THREE.RepeatWrapping; bandTex.repeat.set(.6, 1); bandTex.center.set(.5, .5); bandTex.rotation = -.5;
+  const mask = document.createElement('canvas'), MW = 256, MH = Math.max(8, Math.round(256 * h / w)); mask.width = MW; mask.height = MH; const mx = mask.getContext('2d');
+  mx.fillStyle = '#000'; mx.fillRect(0, 0, MW, MH); mx.fillStyle = '#fff'; roundRect(mx, 1, 1, MW - 2, MH - 2, r / w * MW); mx.fill();
+  const sheen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: bandTex, alphaMap: new THREE.CanvasTexture(mask), transparent: true, opacity: .07, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  sheen.position.z = .004; sheen.raycast = () => {}; face.add(sheen);
+  TILTS.push({ o: face, x: 0, y: 0, band: bandTex });
+}
+const _ptr = { x: 0, y: 0 };
+addEventListener('pointermove', e => { _ptr.x = e.clientX / innerWidth * 2 - 1; _ptr.y = e.clientY / innerHeight * 2 - 1; }, { passive: true });
+function chartPlane(w, h, pos) {
+  const DPR = 2.0, pxw = 1100, pxh = Math.round(pxw * h / w), cv = document.createElement('canvas'); cv.width = pxw * DPR; cv.height = pxh * DPR;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const g = new THREE.Group(); g.position.copy(pos); scene.add(g);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true })); g.add(face); slabify(face, w, h, w * 18 / pxw);
+  return { cv, ctx: cv.getContext('2d'), tex, group: g, face, lw: pxw, lh: pxh, dpr: DPR, w, h };
+}
+function panelBg(ctx, W, H) { ctx.clearRect(0, 0, W, H); ctx.fillStyle = 'rgba(21,21,18,0.94)'; ctx.strokeStyle = '#2E2D28'; ctx.lineWidth = 2; roundRect(ctx, 4, 4, W - 8, H - 8, 18); ctx.fill(); ctx.stroke(); }
+function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+const pearson = (a, b) => { const n = Math.min(a.length, b.length); let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0; for (let i = 0; i < n; i++) { sa += a[i]; sb += b[i]; saa += a[i] * a[i]; sbb += b[i] * b[i]; sab += a[i] * b[i]; } const num = n * sab - sa * sb, den = Math.sqrt((n * saa - sa * sa) * (n * sbb - sb * sb)); return den ? num / den : 0; };
+
+// ====================================================================
+// 6. LAG (obesity -> cancer)
+// ====================================================================
+const LAGP = new THREE.Vector3(-8, 2.5, -108);
+const lagPlane = chartPlane(6.4, 3.8, LAGP);
+const cancerTotal = (CAN.causes.find(c => c.cause === 'Neoplasms') || cancers[0]);
+function drawLag() {
+  const ctx = lagPlane.ctx, W = lagPlane.lw, H = lagPlane.lh; ctx.setTransform(lagPlane.dpr,0,0,lagPlane.dpr,0,0); panelBg(ctx, W, H);
+  const ob = OB.layers[pop].global, obYears = OB.layers[pop].years, cYears = CAN.years, cVals = cancerTotal.both;
+  const m = { l: 70, r: 30, t: 90, b: 70 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  ctx.fillStyle = '#ECEBE4'; ctx.font = '700 34px Open Sans'; ctx.fillText('Obesity today, cancer tomorrow', m.l, 56);
+  // align years 1990..2021
+  const y0 = 1990, y1 = 2021; const obAt = y => ob[clamp(y - obYears[0], 0, ob.length - 1)]; const cAt = y => cVals[clamp(y - cYears[0], 0, cVals.length - 1)];
+  const obS = [], cS = []; for (let y = y0; y <= y1 - lag; y++) { obS.push(obAt(y)); cS.push(cAt(y + lag)); }
+  const r = pearson(obS, cS);
+  const X = i => m.l + (i / (y1 - y0)) * iw;
+  const drawLine = (vals, off, col, dash) => { const e = ext(vals.map((v, i) => ({ v })), 'v'); ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.setLineDash(dash || []); ctx.beginPath(); vals.forEach((v, i) => { const x = X(i + off), yy = m.t + ih - ((v - e.min) / ((e.max - e.min) || 1)) * ih; i ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); }); ctx.stroke(); ctx.setLineDash([]); };
+  const obFull = []; for (let y = y0; y <= y1; y++) obFull.push(obAt(y));
+  const cFull = []; for (let y = y0; y <= y1; y++) cFull.push(cAt(y));
+  drawLine(obFull, 0, '#8DB0E4');
+  drawLine(cFull, -lag, '#D98A6E', [10, 8]);
+  ctx.font = '600 22px Open Sans'; ctx.fillStyle = '#8DB0E4'; ctx.fillText('obesity (youth)', m.l, H - 28);
+  ctx.fillStyle = '#D98A6E'; ctx.fillText('cancer incidence, shifted ' + lag + 'y', m.l + 260, H - 28);
+  ctx.font = '700 30px Open Sans'; ctx.fillStyle = '#ECEBE4'; ctx.textAlign = 'right'; ctx.fillText('r = ' + r.toFixed(2) + '   lag ' + lag + 'y', W - m.r, 56); ctx.textAlign = 'left';
+  lagPlane.tex.needsUpdate = true;
+}
+
+// ====================================================================
+// 7. FORECAST (projection to 2050)
+// ====================================================================
+const FCP = new THREE.Vector3(8, 1.5, -128);
+const fcPlane = chartPlane(6.4, 3.8, FCP);
+function drawForecast() {
+  const ctx = fcPlane.ctx, W = fcPlane.lw, H = fcPlane.lh; ctx.setTransform(fcPlane.dpr,0,0,fcPlane.dpr,0,0); panelBg(ctx, W, H);
+  const ob = OB.layers[pop].global, years = OB.layers[pop].years, y0 = years[0], yLast = years[years.length - 1], yEnd = 2050;
+  const m = { l: 70, r: 40, t: 90, b: 64 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  ctx.fillStyle = '#ECEBE4'; ctx.font = '700 34px Open Sans'; ctx.fillText('Where it is heading, to 2050', m.l, 56);
+  // log-linear fit on last 12 points
+  const k = Math.min(12, ob.length); const xs = [], ys = []; for (let i = ob.length - k; i < ob.length; i++) { xs.push(i); ys.push(Math.log(Math.max(0.1, ob[i]))); }
+  let sx = 0, sy = 0, sxx = 0, sxy = 0; for (let i = 0; i < k; i++) { sx += xs[i]; sy += ys[i]; sxx += xs[i] * xs[i]; sxy += xs[i] * ys[i]; }
+  const b1 = (k * sxy - sx * sy) / (k * sxx - sx * sx), b0 = (sy - b1 * sx) / k;
+  let sse = 0; for (let i = 0; i < k; i++) { sse += (ys[i] - (b0 + b1 * xs[i])) ** 2; } const sigma = Math.sqrt(sse / Math.max(1, k - 2));
+  const nFut = yEnd - yLast;
+  const projEnd = Math.exp(b0 + b1 * (ob.length - 1 + nFut));
+  const allMax = Math.max(Math.max.apply(null, ob) * 1.25, projEnd * 1.18);   // scale to the projection so the curve fills the panel
+  const X = yr => m.l + ((yr - y0) / (yEnd - y0)) * iw, Y = v => m.t + ih - (v / allMax) * ih;
+  // horizontal gridlines + % labels
+  const step = allMax > 16 ? 5 : 2;
+  ctx.font = '400 20px Open Sans';
+  for (let v = step; v < allMax; v += step) { ctx.strokeStyle = '#1E1D1A'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(m.l, Y(v)); ctx.lineTo(m.l + iw, Y(v)); ctx.stroke(); ctx.fillStyle = '#55544D'; ctx.fillText(v + '%', m.l - 58, Y(v) + 7); }
+  // axis baseline
+  ctx.strokeStyle = '#2A2924'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(m.l, m.t + ih); ctx.lineTo(m.l + iw, m.t + ih); ctx.stroke();
+  // cone
+  const up = [], lo = [];
+  for (let f = 0; f <= nFut; f++) { const idx = ob.length - 1 + f, yr = yLast + f, c = Math.exp(b0 + b1 * idx); up.push([X(yr), Y(Math.exp(Math.log(c) + 1.96 * sigma * Math.sqrt(f / 4 + 0.01)))]); lo.push([X(yr), Y(Math.exp(Math.log(c) - 1.96 * sigma * Math.sqrt(f / 4 + 0.01)))]); }
+  ctx.fillStyle = 'rgba(141,176,228,0.16)'; ctx.beginPath(); up.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); for (let i = lo.length - 1; i >= 0; i--) ctx.lineTo(lo[i][0], lo[i][1]); ctx.closePath(); ctx.fill();
+  // history
+  ctx.strokeStyle = '#8DB0E4'; ctx.lineWidth = 3; ctx.beginPath(); ob.forEach((v, i) => { const x = X(y0 + i), yy = Y(v); i ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); }); ctx.stroke();
+  // forecast central
+  ctx.strokeStyle = '#8DB0E4'; ctx.setLineDash([10, 8]); ctx.beginPath(); for (let f = 0; f <= nFut; f++) { const idx = ob.length - 1 + f, yr = yLast + f, c = Math.exp(b0 + b1 * idx); const x = X(yr), yy = Y(c); f ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); } ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = '#8DB0E4'; ctx.beginPath(); ctx.arc(X(2050), Y(projEnd), 7, 0, 7); ctx.fill();   // landing point
+  ctx.font = '700 28px Open Sans'; ctx.fillStyle = '#ECEBE4'; ctx.textAlign = 'right'; ctx.fillText('~' + projEnd.toFixed(0) + '% by 2050', W - m.r, 56); ctx.textAlign = 'left';
+  ctx.font = '600 22px Open Sans'; ctx.fillStyle = '#6E6D64'; ctx.fillText(y0 + '', m.l, m.t + ih + 36); ctx.fillText('2050', X(2050) - 40, m.t + ih + 36);
+  fcPlane.tex.needsUpdate = true;
+}
+
+// ====================================================================
+// 8. ABOUT
+// ====================================================================
+const ABP = new THREE.Vector3(0, 0, -246);
+const aboutGroup = new THREE.Group(); aboutGroup.position.copy(ABP); scene.add(aboutGroup);
+const aboutSpin = new THREE.Group(); aboutGroup.add(aboutSpin);
+const aboutPicks = [];
+aboutSpin.add(new THREE.Mesh(new THREE.SphereGeometry(0.5, 48, 48), new THREE.MeshStandardMaterial({ color: 0x5E87BE, roughness: 0.32, metalness: 0.1, emissive: 0x16283f, emissiveIntensity: 0.85 })));
+aboutGroup.add(atmosphere(0.505, 0xB9D2F2, 2.0, 0.4, THREE.FrontSide));   // limb shading on the body itself
+aboutGroup.add(atmosphere(0.62, 0x9EC0EE, 2.6, 0.9));
+const aboutNodes = [
+  { t: 'CI5', tip: { name: 'CI5', sub: 'dataset', valHTML: 'cancer incidence in five continents' } },
+  { t: 'GLOBOCAN', tip: { name: 'GLOBOCAN', sub: 'dataset', valHTML: 'global cancer' } },
+  { t: 'NCD-RisC', tip: { name: 'NCD-RisC', sub: 'dataset', valHTML: 'risk factor collaboration' } },
+  { t: 'WHO', tip: { name: 'WHO', sub: 'dataset', valHTML: 'indicators' } },
+  { t: 'UN WPP', tip: { name: 'UN WPP', sub: 'dataset', valHTML: 'population denominators' } },
+  { t: 'Oslo 2022', url: 'https://doi.org/10.1111/cdoe.12990', tip: { name: 'University of Oslo, 2022', sub: 'field research', valHTML: 'Field researcher: child dental-health study, Somaliland (CDOE 2022). Click to open.' } },
+  { t: 'Oslo 2026', url: 'https://doi.org/10.1016/j.identj.2026.109766', tip: { name: 'International Dental Journal, 2026', sub: 'field research', valHTML: 'Field researcher: caries &amp; quality of life, Somali schoolchildren in Hargeisa. Click to open.' } },
+  { t: 'Public Health 2026', url: 'https://doi.org/10.1016/j.puhe.2026.106177', tip: { name: 'Public Health, 2026', sub: 'publication', valHTML: 'Khat & oral/esophageal cancer: review &amp; meta-analysis. Click to open.' } },
+  { t: 'BCT 2026', url: 'https://bct.apbmt.org/articles/bct-2026-007/', tip: { name: 'Blood Cell Therapy, 2026', sub: 'publication (coauthor)', valHTML: 'Return to work after stem-cell transplantation: fatigue &amp; chronic GvHD. Click to open.' } },
+  { t: 'Obesity 2026', url: 'https://doi.org/10.1002/oby.70290', tip: { name: 'Obesity, 2026', sub: 'publication', valHTML: 'Obesity in early vs later adulthood, 196 countries, 1990-2022. Click to open.' } },
+  { t: 'ecancer 2025', url: 'https://doi.org/10.3332/ecancer.2025.1880', tip: { name: 'ecancermedicalscience, 2025', sub: 'publication', valHTML: 'Khat & upper-digestive cancers: case-control. Click to open.' } }
+];
+const spokePts = [], nodeRingMat = new THREE.MeshBasicMaterial({ color: WARM, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+aboutNodes.forEach((nd, i) => {
+  const a = (i / aboutNodes.length) * Math.PI * 2, rx = 2.75, ry = 1.72;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 18), new THREE.MeshBasicMaterial({ color: nd.url ? WARM : ACCENT }));
+  m.position.set(Math.cos(a) * rx, Math.sin(a) * ry, Math.sin(a) * 0.8); m.userData = { mat0: m.material, url: nd.url, tip: () => nd.tip }; aboutSpin.add(m); aboutPicks.push(m);
+  spokePts.push(new THREE.Vector3(0, 0, 0), m.position.clone());
+  if (nd.url) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.012, 8, 28), nodeRingMat);
+    ring.position.copy(m.position); ring.rotation.x = 0.6; aboutSpin.add(ring);
+  }
+  const lab = makeLabel(nd.t, { size: 0.26, color: '#9C9B91' }); lab.position.copy(m.position).add(new THREE.Vector3(0, 0.28, 0)); aboutSpin.add(lab);
+});
+aboutSpin.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(spokePts), new THREE.LineBasicMaterial({ color: 0x3E5270, transparent: true, opacity: 0.35 })));
+
+// ====================================================================
+// 8b. COLLABORATE (meta-analysis: forest + funnel)
+// ====================================================================
+function planeMesh(w, h) { const DPR = 2.0, pxw = 900, pxh = Math.round(pxw * h / w), cv = document.createElement('canvas'); cv.width = pxw * DPR; cv.height = pxh * DPR; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy(); const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true })); slabify(mesh, w, h, w * 18 / pxw); return { cv, ctx: cv.getContext('2d'), tex, mesh, lw: pxw, lh: pxh, dpr: DPR }; }
+const COLLAB = new THREE.Vector3(-8, 1, -222);
+const collabGroup = new THREE.Group(); collabGroup.position.copy(COLLAB); scene.add(collabGroup);
+const collabSpin = new THREE.Group(); collabGroup.add(collabSpin);
+const forest = planeMesh(3.9, 3.2); forest.mesh.position.set(-2.2, 0.75, 0); collabSpin.add(forest.mesh);
+const funnel = planeMesh(2.9, 2.6); funnel.mesh.position.set(2.5, 0.55, 0); collabSpin.add(funnel.mesh);
+const META = [{ n: 'Cohort A 2014', e: 0.20, se: 0.10 }, { n: 'Case-ctrl 2016', e: 0.62, se: 0.13 }, { n: 'Cohort B 2017', e: 0.15, se: 0.08 }, { n: 'Registry 2018', e: 0.48, se: 0.12 }, { n: 'Cohort C 2019', e: 0.28, se: 0.11 }, { n: 'Case-ctrl 2020', e: 0.70, se: 0.16 }, { n: 'Pooled 2021', e: 0.18, se: 0.07 }, { n: 'Cohort D 2022', e: 0.40, se: 0.10 }, { n: 'Registry 2023', e: 0.25, se: 0.09 }, { n: 'Cohort E 2024', e: 0.55, se: 0.14 }];
+function dlMeta(st) { const k = st.length; let sw = 0, swe = 0; for (const s of st) { const w = 1 / (s.se * s.se); sw += w; swe += w * s.e; } const fixed = swe / sw; let Q = 0, sw2 = 0; for (const s of st) { const w = 1 / (s.se * s.se); Q += w * (s.e - fixed) ** 2; sw2 += w * w; } const df = k - 1, C = sw - sw2 / sw, tau2 = Math.max(0, (Q - df) / C); let swr = 0, swre = 0; for (const s of st) { const w = 1 / (s.se * s.se + tau2); swr += w; swre += w * s.e; } let I2 = (Q - df) / Q * 100; if (!isFinite(I2) || I2 < 0) I2 = 0; return { pooled: swre / swr, sep: Math.sqrt(1 / swr), I2 }; }
+function drawForest(n) {
+  const st = META.slice(0, n), { ctx, tex } = forest, W = forest.lw, H = forest.lh; ctx.setTransform(forest.dpr,0,0,forest.dpr,0,0); panelBg(ctx, W, H);
+  ctx.fillStyle = '#ECEBE4'; ctx.font = '700 30px Open Sans'; ctx.textAlign = 'left'; ctx.fillText('Forest plot, random effects', 40, 46);
+  const m = { l: 210, r: 90, t: 78, b: 80 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const all = st.flatMap(s => [s.e - 1.96 * s.se, s.e + 1.96 * s.se]), xmin = Math.min(0, ...all) - 0.1, xmax = Math.max(...all) + 0.1, X = v => m.l + (v - xmin) / (xmax - xmin) * iw;
+  ctx.strokeStyle = '#3A3934'; ctx.setLineDash([6, 6]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(0), m.t - 8); ctx.lineTo(X(0), m.t + ih + 6); ctx.stroke(); ctx.setLineDash([]);
+  const rowH = ih / (n + 1);
+  st.forEach((s, i) => { const y = m.t + rowH * (i + 0.5);
+    ctx.strokeStyle = '#8DB0E4'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(s.e - 1.96 * s.se), y); ctx.lineTo(X(s.e + 1.96 * s.se), y); ctx.stroke();
+    const sz = Math.max(6, 14 - s.se * 22); ctx.fillStyle = '#8DB0E4'; ctx.fillRect(X(s.e) - sz / 2, y - sz / 2, sz, sz);
+    ctx.fillStyle = '#9C9B91'; ctx.font = '400 19px Open Sans'; ctx.textAlign = 'left'; ctx.fillText(s.n, 28, y + 6);
+    ctx.fillStyle = '#ECEBE4'; ctx.textAlign = 'right'; ctx.fillText(Math.exp(s.e).toFixed(2), W - 30, y + 6); ctx.textAlign = 'left'; });
+  const meta = dlMeta(st), yD = m.t + ih + 22, lo = X(meta.pooled - 1.96 * meta.sep), hi = X(meta.pooled + 1.96 * meta.sep), mid = X(meta.pooled);
+  ctx.fillStyle = '#D98A6E'; ctx.beginPath(); ctx.moveTo(lo, yD); ctx.lineTo(mid, yD - 11); ctx.lineTo(hi, yD); ctx.lineTo(mid, yD + 11); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ECEBE4'; ctx.font = '700 24px Open Sans'; ctx.fillText('Pooled RR ' + Math.exp(meta.pooled).toFixed(2) + '   I² ' + meta.I2.toFixed(0) + '%', m.l, H - 24);
+  tex.needsUpdate = true;
+}
+function drawFunnel(n) {
+  const st = META.slice(0, n), { ctx, tex } = funnel, W = funnel.lw, H = funnel.lh; ctx.setTransform(funnel.dpr,0,0,funnel.dpr,0,0); panelBg(ctx, W, H);
+  ctx.fillStyle = '#ECEBE4'; ctx.font = '700 30px Open Sans'; ctx.textAlign = 'left'; ctx.fillText('Funnel plot', 40, 46);
+  const meta = dlMeta(st), m = { l: 60, r: 46, t: 78, b: 80 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const semax = Math.max(...st.map(s => s.se)) * 1.15, xc = meta.pooled, xspan = Math.max(0.6, Math.max(...st.map(s => Math.abs(s.e - xc))) * 1.5);
+  const X = v => m.l + iw / 2 + (v - xc) / xspan * (iw / 2), Y = se => m.t + (se / semax) * ih;
+  ctx.strokeStyle = '#3A3934'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(xc), Y(0)); ctx.lineTo(X(xc - 1.96 * semax), Y(semax)); ctx.moveTo(X(xc), Y(0)); ctx.lineTo(X(xc + 1.96 * semax), Y(semax)); ctx.stroke();
+  ctx.strokeStyle = '#2A2924'; ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(X(xc), m.t); ctx.lineTo(X(xc), m.t + ih); ctx.stroke(); ctx.setLineDash([]);
+  st.forEach(s => { ctx.fillStyle = '#8DB0E4'; ctx.beginPath(); ctx.arc(X(s.e), Y(s.se), 6, 0, 7); ctx.fill(); });
+  ctx.fillStyle = '#6E6D64'; ctx.font = '400 18px Open Sans'; ctx.textAlign = 'center'; ctx.fillText('effect size', W / 2, H - 28); ctx.textAlign = 'left';
+  tex.needsUpdate = true;
+}
+// ---- tools (3D badges) ----
+const hex = c => '#' + c.toString(16).padStart(6, '0');
+function makeBadge(name, mono, color) {
+  const w = 300, h = 124, cv = document.createElement('canvas'); cv.width = w * 3; cv.height = h * 3; const ctx = cv.getContext('2d'); ctx.scale(3, 3); ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(20,20,18,0.98)'; roundRect(ctx, 4, 4, w - 8, h - 8, 20); ctx.fill();
+  ctx.strokeStyle = hex(color); ctx.lineWidth = 3; roundRect(ctx, 4, 4, w - 8, h - 8, 20); ctx.stroke();
+  ctx.fillStyle = hex(color); ctx.beginPath(); ctx.arc(48, h / 2, 28, 0, 7); ctx.fill();
+  ctx.fillStyle = '#0D0D0C'; ctx.font = '800 30px Open Sans'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(mono, 48, h / 2 + 1);
+  ctx.fillStyle = '#ECEBE4'; ctx.font = '700 33px Open Sans'; ctx.textAlign = 'left'; ctx.fillText(name, 90, h / 2 + 1);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 0.1), new THREE.MeshStandardMaterial({ color: 0x14140f, roughness: 0.55, metalness: 0.1 })));
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.5), new THREE.MeshBasicMaterial({ map: tex, transparent: true })); f.position.z = 0.051; g.add(f);
+  return g;
+}
+const TOOLS = [['R', 'R', 0x5A9FD4], ['Python', 'Py', 0x4F8FD8], ['Stata', 'St', 0xD98A6E], ['SPSS', 'SP', 0xC86B6B], ['Joinpoint', 'Jp', 0x9B8DE4]];
+const toolsGroup = new THREE.Group(); collabSpin.add(toolsGroup);
+TOOLS.forEach(([nm, mono, c], i) => { const b = makeBadge(nm, mono, c); b.position.set((i - (TOOLS.length - 1) / 2) * 1.42, 2.95, 0); toolsGroup.add(b); });
+(function () { const l = makeLabel('tools I work with', { size: 0.24, color: '#6E6D64' }); l.position.set(0, 3.5, 0); collabSpin.add(l); })();
+
+// ---- methods gallery (sample data) ----
+function rng(seed) { let s = seed % 2147483647; if (s <= 0) s += 2147483646; return () => (s = s * 16807 % 2147483647) / 2147483647; }
+function gauss(r) { return Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(6.2831853 * r()); }
+function drawRegression() {
+  const F = forest, ctx = F.ctx, W = F.lw, H = F.lh; ctx.setTransform(F.dpr,0,0,F.dpr,0,0); panelBg(ctx, W, H);
+  const r = rng(42), pts = []; for (let i = 0; i < 46; i++) { const x = r() * 10, y = 2.2 + 0.78 * x + gauss(r) * 1.7; pts.push([x, y]); }
+  let sx = 0, sy = 0, sxx = 0, sxy = 0, nn = pts.length; for (const [x, y] of pts) { sx += x; sy += y; sxx += x * x; sxy += x * y; }
+  const b = (nn * sxy - sx * sy) / (nn * sxx - sx * sx), a = (sy - b * sx) / nn; let sst = 0, ssr = 0; const my = sy / nn;
+  for (const [x, y] of pts) { sst += (y - my) ** 2; ssr += (y - (a + b * x)) ** 2; } const r2 = 1 - ssr / sst;
+  ctx.fillStyle = '#ECEBE4'; ctx.font = '700 30px Open Sans'; ctx.textAlign = 'left'; ctx.fillText('Linear regression', 40, 46);
+  const m = { l: 64, r: 40, t: 78, b: 70 }, iw = W - m.l - m.r, ih = H - m.t - m.b, X = x => m.l + x / 10 * iw, Y = y => m.t + ih - y / 12 * ih;
+  ctx.strokeStyle = '#2A2924'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(m.l, m.t); ctx.lineTo(m.l, m.t + ih); ctx.lineTo(m.l + iw, m.t + ih); ctx.stroke();
+  ctx.fillStyle = '#8DB0E4'; for (const [x, y] of pts) { ctx.beginPath(); ctx.arc(X(x), Y(y), 5, 0, 7); ctx.fill(); }
+  ctx.strokeStyle = '#D98A6E'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(0), Y(a)); ctx.lineTo(X(10), Y(a + b * 10)); ctx.stroke();
+  ctx.fillStyle = '#ECEBE4'; ctx.font = '700 24px Open Sans'; ctx.fillText('y = ' + a.toFixed(1) + ' + ' + b.toFixed(2) + 'x    R² = ' + r2.toFixed(2), m.l, H - 24); F.tex.needsUpdate = true;
+  const G = funnel, c2 = G.ctx, W2 = G.lw, H2 = G.lh; c2.setTransform(G.dpr,0,0,G.dpr,0,0); panelBg(c2, W2, H2);
+  c2.fillStyle = '#ECEBE4'; c2.font = '700 26px Open Sans'; c2.textAlign = 'left'; c2.fillText('Residuals', 36, 44);
+  const m2 = { l: 50, r: 36, t: 64, b: 56 }, iw2 = W2 - m2.l - m2.r, ih2 = H2 - m2.t - m2.b, midY = m2.t + ih2 / 2;
+  c2.strokeStyle = '#2A2924'; c2.beginPath(); c2.moveTo(m2.l, midY); c2.lineTo(m2.l + iw2, midY); c2.stroke();
+  c2.fillStyle = '#8DB0E4'; for (const [x, y] of pts) { const res = y - (a + b * x); c2.beginPath(); c2.arc(m2.l + x / 10 * iw2, midY - res / 6 * ih2, 4.5, 0, 7); c2.fill(); } G.tex.needsUpdate = true;
+}
+function drawSurvival() {
+  const F = forest, ctx = F.ctx, W = F.lw, H = F.lh; ctx.setTransform(F.dpr,0,0,F.dpr,0,0); panelBg(ctx, W, H);
+  ctx.fillStyle = '#ECEBE4'; ctx.font = '700 30px Open Sans'; ctx.textAlign = 'left'; ctx.fillText('Kaplan-Meier survival', 40, 46);
+  const m = { l: 70, r: 40, t: 78, b: 72 }, iw = W - m.l - m.r, ih = H - m.t - m.b, Tmax = 60, X = t => m.l + t / Tmax * iw, Y = s => m.t + (1 - s) * ih;
+  ctx.strokeStyle = '#2A2924'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(m.l, m.t); ctx.lineTo(m.l, m.t + ih); ctx.lineTo(m.l + iw, m.t + ih); ctx.stroke();
+  function curve(h, color) { let s = 1; const rr = rng(Math.round(h * 1000)); ctx.strokeStyle = color; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(X(0), Y(1)); for (let t = 1; t <= Tmax; t++) { if (rr() < 0.5) { ctx.lineTo(X(t), Y(s)); s = Math.max(0, s - h * (0.5 + rr())); ctx.lineTo(X(t), Y(s)); } } ctx.lineTo(X(Tmax), Y(s)); ctx.stroke(); }
+  curve(0.018, '#8DB0E4'); curve(0.034, '#D98A6E');
+  const lx = m.l + iw - 200, ly = m.t + 22; ctx.lineWidth = 3; ctx.font = '600 21px Open Sans'; ctx.textAlign = 'left';
+  ctx.strokeStyle = '#8DB0E4'; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 30, ly); ctx.stroke(); ctx.fillStyle = '#8DB0E4'; ctx.fillText('treatment', lx + 40, ly + 6);
+  ctx.strokeStyle = '#D98A6E'; ctx.beginPath(); ctx.moveTo(lx, ly + 32); ctx.lineTo(lx + 30, ly + 32); ctx.stroke(); ctx.fillStyle = '#D98A6E'; ctx.fillText('control', lx + 40, ly + 38);
+  ctx.fillStyle = '#9C9B91'; ctx.fillText('months', m.l + iw - 90, m.t + ih + 36); F.tex.needsUpdate = true;
+  const G = funnel, c2 = G.ctx, W2 = G.lw, H2 = G.lh; c2.setTransform(G.dpr,0,0,G.dpr,0,0); panelBg(c2, W2, H2);
+  c2.fillStyle = '#ECEBE4'; c2.font = '700 26px Open Sans'; c2.textAlign = 'left'; c2.fillText('Cox model', 36, 42);
+  c2.font = '700 44px Open Sans'; c2.fillStyle = '#8DB0E4'; c2.fillText('HR 0.52', 36, H2 / 2 - 4);
+  c2.font = '400 22px Open Sans'; c2.fillStyle = '#9C9B91'; c2.fillText('95% CI 0.39 - 0.70', 36, H2 / 2 + 34); c2.fillText('log-rank p < 0.001', 36, H2 / 2 + 66); G.tex.needsUpdate = true;
+}
+function drawROC() {
+  const F = forest, ctx = F.ctx, W = F.lw, H = F.lh; ctx.setTransform(F.dpr,0,0,F.dpr,0,0); panelBg(ctx, W, H);
+  const r = rng(7), pos = [], neg = []; for (let i = 0; i < 130; i++) { pos.push(1 / (1 + Math.exp(-(gauss(r) + 1.1)))); neg.push(1 / (1 + Math.exp(-(gauss(r) - 1.1)))); }
+  const thr = []; for (let t = 0; t <= 1.0001; t += 0.02) { thr.push([neg.filter(v => v >= t).length / neg.length, pos.filter(v => v >= t).length / pos.length]); }
+  let auc = 0; for (let i = 1; i < thr.length; i++) auc += (thr[i - 1][0] - thr[i][0]) * (thr[i - 1][1] + thr[i][1]) / 2;
+  ctx.fillStyle = '#ECEBE4'; ctx.font = '700 30px Open Sans'; ctx.textAlign = 'left'; ctx.fillText('ROC curve', 40, 46);
+  const m = { l: 70, r: 40, t: 78, b: 72 }, iw = W - m.l - m.r, ih = H - m.t - m.b, X = v => m.l + v * iw, Y = v => m.t + ih - v * ih;
+  ctx.strokeStyle = '#2A2924'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(m.l, m.t); ctx.lineTo(m.l, m.t + ih); ctx.lineTo(m.l + iw, m.t + ih); ctx.stroke();
+  ctx.strokeStyle = '#3A3934'; ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(1), Y(1)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = '#8DB0E4'; ctx.lineWidth = 3; ctx.beginPath(); thr.forEach((pp, i) => { const x = X(pp[0]), y = Y(pp[1]); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke();
+  ctx.fillStyle = '#ECEBE4'; ctx.font = '700 26px Open Sans'; ctx.fillText('AUC = ' + auc.toFixed(2), m.l + iw - 196, m.t + ih - 26);
+  ctx.fillStyle = '#9C9B91'; ctx.font = '400 18px Open Sans'; ctx.fillText('false positive rate', m.l + iw / 2 - 80, m.t + ih + 36); F.tex.needsUpdate = true;
+  const G = funnel, c2 = G.ctx, W2 = G.lw, H2 = G.lh; c2.setTransform(G.dpr,0,0,G.dpr,0,0); panelBg(c2, W2, H2);
+  c2.fillStyle = '#ECEBE4'; c2.font = '700 26px Open Sans'; c2.textAlign = 'left'; c2.fillText('Score distribution', 36, 42);
+  const m2 = { l: 40, r: 30, t: 64, b: 50 }, iw2 = W2 - m2.l - m2.r, ih2 = H2 - m2.t - m2.b, bins = 18;
+  function hist(arr, color) { const bb = new Array(bins).fill(0); for (const v of arr) bb[Math.min(bins - 1, Math.floor(v * bins))]++; const mx = Math.max(...bb); c2.fillStyle = color; c2.globalAlpha = 0.55; for (let i = 0; i < bins; i++) { const bh = bb[i] / mx * ih2; c2.fillRect(m2.l + i / bins * iw2, m2.t + ih2 - bh, iw2 / bins - 2, bh); } c2.globalAlpha = 1; }
+  hist(neg, '#D98A6E'); hist(pos, '#8DB0E4'); G.tex.needsUpdate = true;
+}
+let gMethod = 'meta';
+function drawCollab(n) {
+  if (gMethod === 'meta') { drawForest(n); drawFunnel(n); }
+  else if (gMethod === 'survival') drawSurvival();
+  else if (gMethod === 'regression') drawRegression();
+  else if (gMethod === 'roc') drawROC();
+}
+
+// ====================================================================
+// 8c. STORYTELLER (one table, many stories)
+// ====================================================================
+const STORYP = new THREE.Vector3(-7, 0.4, -270);
+const storyGroup = new THREE.Group(); storyGroup.position.copy(STORYP); scene.add(storyGroup);
+const storySpin = new THREE.Group(); storyGroup.add(storySpin);
+const storyTablePlane = planeMesh(3.3, 1.7); storyTablePlane.mesh.position.set(0, 0.5, 0); storySpin.add(storyTablePlane.mesh);
+function drawStoryTable() {
+  const { ctx } = storyTablePlane, W = storyTablePlane.lw, H = storyTablePlane.lh; ctx.setTransform(storyTablePlane.dpr, 0, 0, storyTablePlane.dpr, 0, 0); panelBg(ctx, W, H);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#8DB0E4'; ctx.font = '700 19px Open Sans'; ctx.fillText('THE RESEARCH LIBRARY', 40, 62);
+  ctx.fillStyle = '#ECEBE4'; ctx.font = '700 38px Open Sans'; ctx.fillText('Step inside.', 40, 122);
+  ctx.fillStyle = '#9C9B91'; ctx.font = '400 22px Open Sans';
+  ctx.fillText('Published work and studies in progress.', 40, 178);
+  ctx.fillText('Every figure rebuilt to explore.', 40, 212);
+  const cols = ['#E0A24A', '#E0728F', '#D98A6E', '#6FC8A3', '#6FB1E0', '#9B8DE4'];
+  cols.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(40 + i * 30, H - 64, 18, 38); });
+  storyTablePlane.tex.needsUpdate = true;
+}
+
+// ====================================================================
+// 8d. CAUSAL DAG (how I think: confounding, mediation)
+// ====================================================================
+const DAGP = new THREE.Vector3(8, 0.6, -150);
+const dagGroup = new THREE.Group(); dagGroup.position.copy(DAGP); scene.add(dagGroup);
+const dagSpin = new THREE.Group(); dagGroup.add(dagSpin);
+makePlanet(dagGroup, { x: 18.5, y: -12, z: -26, r: 3.6, color: 0x2f4a6e, glow: 0x6FB1E0, glowI: 0.7, moons: 1 });
+const DAG_KIND_COL = { confounder: 0xE0A24A, exposure: 0x8DB0E4, mediator: 0x6FC8A3, outcome: 0xE8743B };
+const DAG_NODES = {
+  ses: { label: 'Socio-economics', x: -4.4, y: 2.0, z: 0, kind: 'confounder', role: 'Upstream common cause. Opens a backdoor path that must be adjusted for.' },
+  age: { label: 'Age', x: -4.4, y: -2.1, z: 0.3, kind: 'confounder', role: 'Common cause of both obesity and cancer. A classic confounder.' },
+  diet: { label: 'Diet quality', x: -1.3, y: 2.6, z: -0.2, kind: 'exposure', role: 'Modifiable exposure acting through and around obesity.' },
+  pa: { label: 'Physical activity', x: -1.3, y: 0.1, z: 0.4, kind: 'exposure', role: 'Modifiable exposure. Protective.' },
+  smoke: { label: 'Smoking', x: -1.3, y: -2.5, z: -0.2, kind: 'exposure', role: 'Independent cause of the outcome, off the obesity path.' },
+  ob: { label: 'Obesity', x: 1.7, y: 1.1, z: 0.2, kind: 'mediator', role: 'Central mediator. The causal path runs through here.' },
+  ca: { label: 'Early-onset cancer', x: 4.5, y: -0.6, z: 0, kind: 'outcome', role: 'The outcome. Estimated after closing every backdoor.' }
+};
+const DAG_EDGES = [['ses', 'diet', 0], ['ses', 'pa', 0], ['ses', 'ca', 1], ['age', 'ob', 1], ['age', 'ca', 1], ['diet', 'ob', 0], ['pa', 'ob', 0], ['diet', 'ca', 0], ['smoke', 'ca', 0], ['ob', 'ca', 0]];
+function dagArrow(from, to, backdoor, parent) {
+  const a = new THREE.Vector3(from.x, from.y, from.z), b = new THREE.Vector3(to.x, to.y, to.z), nd = b.clone().sub(a).normalize();
+  const start = a.clone().add(nd.clone().multiplyScalar(0.36)), end = b.clone().sub(nd.clone().multiplyScalar(0.46));
+  const mid = start.clone().add(end).multiplyScalar(0.5); mid.z += backdoor ? -0.9 : 0.4;
+  const curve = new THREE.QuadraticBezierCurve3(start, mid, end), col = backdoor ? 0xC98A4A : 0x7FA8DE;
+  parent.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 26, backdoor ? 0.009 : 0.013, 6, false), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: backdoor ? 0.45 : 0.78 })));
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.15, 10), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: backdoor ? 0.5 : 0.9 }));
+  const tan = curve.getTangent(1); head.position.copy(end); head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan); parent.add(head);
+}
+let dagPicks = [];
+(function buildDag() {
+  DAG_EDGES.forEach(([f, t, bd]) => dagArrow(DAG_NODES[f], DAG_NODES[t], bd, dagSpin));
+  for (const k in DAG_NODES) {
+    const nd = DAG_NODES[k], col = DAG_KIND_COL[nd.kind], rad = nd.kind === 'outcome' ? 0.34 : nd.kind === 'mediator' ? 0.3 : 0.24;
+    const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.4, emissive: col, emissiveIntensity: 0.28 });
+    const m = new THREE.Mesh(new THREE.SphereGeometry(rad, 26, 26), mat); m.position.set(nd.x, nd.y, nd.z);
+    m.userData = { mat0: mat, tip: () => ({ name: nd.label, sub: nd.kind, valHTML: nd.role }) }; dagSpin.add(m); dagPicks.push(m);
+    const lab = makeLabel(nd.label, { size: 0.24, color: '#' + col.toString(16).padStart(6, '0') }); lab.position.set(nd.x, nd.y + rad + 0.26, nd.z); dagSpin.add(lab);
+  }
+})();
+
+// ====================================================================
+// 8e. MULTIVARIABLE REGRESSION (3D point cloud + fitted plane + residuals)
+// ====================================================================
+const REGP = new THREE.Vector3(-8, 0.6, -174);
+const regGroup = new THREE.Group(); regGroup.position.copy(REGP); scene.add(regGroup);
+const regSpin = new THREE.Group(); regGroup.add(regSpin);
+makePlanet(regGroup, { x: -18.5, y: 12, z: -27, r: 3.4, color: 0x46324f, glow: 0x9B8DE4, glowI: 0.7, ring: 0x9B8DE4, moons: 1 });
+function solve3(A, b) {
+  const M = [A[0].concat(b[0]), A[1].concat(b[1]), A[2].concat(b[2])];
+  for (let i = 0; i < 3; i++) {
+    let p = i; for (let r = i + 1; r < 3; r++) if (Math.abs(M[r][i]) > Math.abs(M[p][i])) p = r;
+    const tmp = M[i]; M[i] = M[p]; M[p] = tmp; const piv = M[i][i] || 1e-9;
+    for (let r = 0; r < 3; r++) { if (r === i) continue; const f = M[r][i] / piv; for (let c = i; c < 4; c++) M[r][c] -= f * M[i][c]; }
+  }
+  return [M[0][3] / (M[0][0] || 1e-9), M[1][3] / (M[1][1] || 1e-9), M[2][3] / (M[2][2] || 1e-9)];
+}
+(function buildRegression() {
+  const r = rng(101), n = 130, px = [], py = [], pz = [];
+  for (let i = 0; i < n; i++) {
+    const bmi = 19 + r() * 22, age = 24 + r() * 52;              // raw predictors
+    const X = (bmi - 30) / 11 * 3, Z = (age - 50) / 26 * 3;       // display coords -3..3
+    const Y = 0.62 * X + 0.34 * Z + gauss(r) * 0.8;               // outcome with noise
+    px.push(X); py.push(Y); pz.push(Z);
+  }
+  // OLS: Y = c0 + c1*X + c2*Z on display coords (plane matches the rendered points exactly)
+  let S = [[n, 0, 0], [0, 0, 0], [0, 0, 0]], B = [0, 0, 0];
+  for (let i = 0; i < n; i++) { const X = px[i], Z = pz[i], Y = py[i]; S[0][1] += X; S[0][2] += Z; S[1][1] += X * X; S[1][2] += X * Z; S[2][2] += Z * Z; B[0] += Y; B[1] += X * Y; B[2] += Z * Y; }
+  S[1][0] = S[0][1]; S[2][0] = S[0][2]; S[2][1] = S[1][2];
+  const c = solve3(S, B); const plane = (X, Z) => c[0] + c[1] * X + c[2] * Z;
+  const meanY = B[0] / n; let sst = 0, ssr = 0; for (let i = 0; i < n; i++) { sst += (py[i] - meanY) ** 2; const f = plane(px[i], pz[i]); ssr += (py[i] - f) ** 2; } const r2 = 1 - ssr / sst;
+  // floor grid
+  const gl = []; for (let g = -3; g <= 3; g++) { gl.push(new THREE.Vector3(-3, -3, g), new THREE.Vector3(3, -3, g), new THREE.Vector3(g, -3, -3), new THREE.Vector3(g, -3, 3)); }
+  regSpin.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(gl), new THREE.LineBasicMaterial({ color: 0x2A2924 })));
+  // fitted plane (two triangles) + wire
+  const corners = [[-3, -3], [3, -3], [3, 3], [-3, 3]].map(([X, Z]) => new THREE.Vector3(X, plane(X, Z), Z));
+  const pg = new THREE.BufferGeometry(); pg.setFromPoints([corners[0], corners[1], corners[2], corners[0], corners[2], corners[3]]);
+  regSpin.add(new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ color: 0x9B8DE4, transparent: true, opacity: 0.16, side: THREE.DoubleSide })));
+  regSpin.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(corners), new THREE.LineBasicMaterial({ color: 0x9B8DE4, transparent: true, opacity: 0.5 })));
+  // points + residual sticks
+  const dotGeo = new THREE.SphereGeometry(0.055, 12, 12), warmM = new THREE.MeshBasicMaterial({ color: 0xE0A24A }), coolM = new THREE.MeshBasicMaterial({ color: 0x6FB1E0 });
+  for (let i = 0; i < n; i++) {
+    const f = plane(px[i], pz[i]), res = py[i] - f, above = res >= 0;
+    regSpin.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(px[i], py[i], pz[i]), new THREE.Vector3(px[i], f, pz[i])]), new THREE.LineBasicMaterial({ color: above ? 0xE0A24A : 0x6FB1E0, transparent: true, opacity: 0.4 })));
+    const d = new THREE.Mesh(dotGeo, above ? warmM : coolM); d.position.set(px[i], py[i], pz[i]); regSpin.add(d);
+  }
+  const lx = makeLabel('BMI', { size: 0.28, color: '#9C9B91' }); lx.position.set(3.4, -3, 0); regSpin.add(lx);
+  const lz = makeLabel('age', { size: 0.28, color: '#9C9B91' }); lz.position.set(0, -3.38, 3.62); regSpin.add(lz);   // below the fitted plane, never occluded
+  const ly = makeLabel('risk', { size: 0.24, color: '#9C9B91' }); ly.position.set(-3.7, 1.9, -3); regSpin.add(ly);
+})();
+
+// ====================================================================
+// 8f. NETWORK (comorbidity / network meta-analysis graph, animated)
+// ====================================================================
+const NETP = new THREE.Vector3(7, 0.6, -198);
+const netGroup = new THREE.Group(); netGroup.position.copy(NETP); scene.add(netGroup);
+const netSpin = new THREE.Group(); netGroup.add(netSpin);
+makePlanet(netGroup, { x: 18.5, y: 12, z: -27, r: 3.5, color: 0x244b78, glow: 0x6FB1E0, glowI: 0.7, moons: 2 });
+const NET_NODES = [
+  { label: 'Obesity', prev: 1.0, comm: 0 }, { label: 'Type 2 diabetes', prev: 0.62, comm: 0 }, { label: 'Hypertension', prev: 0.7, comm: 0 },
+  { label: 'NAFLD', prev: 0.48, comm: 0 }, { label: 'Colorectal ca', prev: 0.3, comm: 1 }, { label: 'Breast ca', prev: 0.34, comm: 1 },
+  { label: 'Endometrial ca', prev: 0.26, comm: 1 }, { label: 'CKD', prev: 0.4, comm: 2 }, { label: 'Heart disease', prev: 0.66, comm: 2 }
+];
+const NET_COMM_COL = [0x8DB0E4, 0xE0728F, 0x6FC8A3];
+const NET_EDGES = [[0, 1, 2.4], [0, 2, 2.1], [0, 3, 2.0], [0, 4, 1.7], [0, 5, 1.5], [0, 6, 1.9], [0, 8, 1.8], [1, 2, 1.4], [1, 7, 1.6], [1, 8, 1.5], [2, 8, 1.7], [3, 1, 1.3], [4, 5, 0.9], [5, 6, 1.1], [7, 8, 1.2]];
+let netPicks = [], netPulse = null;
+(function buildNetwork() {
+  const Nn = NET_NODES.length, R3 = 3.1;
+  NET_NODES.forEach((nd, i) => {
+    if (i === 0) nd.pos = new THREE.Vector3(0, 0.1, 0);                 // Obesity = central hub
+    else { const a = -Math.PI / 2 + (i - 1) / (Nn - 1) * 6.2832; nd.pos = new THREE.Vector3(Math.cos(a) * R3, Math.sin(a) * R3 * 0.9, Math.sin(a * 2.3) * 0.7); }
+    nd.deg = 0;
+  });
+  NET_EDGES.forEach(([i, j]) => { NET_NODES[i].deg++; NET_NODES[j].deg++; });
+  // edges
+  NET_EDGES.forEach(([i, j, w]) => {
+    const a = NET_NODES[i].pos, b = NET_NODES[j].pos, mid = a.clone().add(b).multiplyScalar(0.5).multiplyScalar(0.7);
+    const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+    netSpin.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.006 + w * 0.011, 6, false), new THREE.MeshBasicMaterial({ color: 0x4d6890, transparent: true, opacity: 0.32 + w * 0.12 })));
+  });
+  // nodes
+  NET_NODES.forEach((nd, i) => {
+    const col = NET_COMM_COL[nd.comm], rad = 0.2 + nd.prev * 0.34, mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.4, emissive: col, emissiveIntensity: 0.3 });
+    const m = new THREE.Mesh(new THREE.SphereGeometry(rad, 26, 26), mat); m.position.copy(nd.pos);
+    let best = -1, bestJ = -1; NET_EDGES.forEach(([a, b, w]) => { if (a === i && w > best) { best = w; bestJ = b; } if (b === i && w > best) { best = w; bestJ = a; } });
+    m.userData = { mat0: mat, tip: () => ({ name: nd.label, sub: nd.deg + ' links', valHTML: bestJ >= 0 ? 'strongest tie: ' + NET_NODES[bestJ].label + '<small> &nbsp;OR ' + best.toFixed(1) + '</small>' : 'central hub' }) };
+    netSpin.add(m); netPicks.push(m);
+    const lab = makeLabel(nd.label, { size: 0.2, color: '#' + col.toString(16).padStart(6, '0') }); lab.position.set(nd.pos.x, nd.pos.y + rad + 0.22, nd.pos.z); netSpin.add(lab);
+  });
+  // travelling pulses along edges
+  const PPE = 2, parts = []; NET_EDGES.forEach(([i, j]) => { for (let k = 0; k < PPE; k++) parts.push({ a: NET_NODES[i].pos, b: NET_NODES[j].pos, t: k / PPE, sp: 0.006 + Math.random() * 0.004 }); });
+  const arr = new Float32Array(parts.length * 3), pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  netSpin.add(new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xBCD4F5, size: 0.12, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending, map: dotTex })));
+  netPulse = { parts, geo: pg, arr };
+})();
+function updateNetPulse(f60) {
+  if (!netPulse) return; const { parts, arr, geo } = netPulse;
+  for (let i = 0; i < parts.length; i++) { const p = parts[i]; p.t += p.sp * (f60 || 1); if (p.t > 1) p.t -= 1; arr[i * 3] = p.a.x + (p.b.x - p.a.x) * p.t; arr[i * 3 + 1] = p.a.y + (p.b.y - p.a.y) * p.t; arr[i * 3 + 2] = p.a.z + (p.b.z - p.a.z) * p.t; }
+  geo.attributes.position.needsUpdate = true;
+}
+
+// ---- scenery planets: every world is a planet you fly to ----
+makePlanet(scatterGroup, { x: -16, y: 3, z: -18, r: 4.2, color: 0x35543a, glow: 0x6FC8A3, glowI: 0.6, moons: 1 });
+makePlanet(rankGroup, { x: -17, y: 11, z: -24, r: 3.5, color: 0x2f4a6e, glow: 0x6FB1E0, glowI: 0.6, ring: 0x6FB1E0, moons: 1 });
+makePlanet(dietGroup, { x: 18.5, y: 12, z: -23, r: 3.7, color: 0x6e5a32, glow: 0xE0A24A, glowI: 0.6, ring: 0xE0A24A, moons: 1 });
+makePlanet(cancerGroup, { x: -16, y: 9.5, z: -28, r: 4.0, color: 0x5a2f3a, glow: 0xE0728F, glowI: 0.6, moons: 1 });
+makePlanet(lagPlane.group, { x: 17, y: -11, z: -24, r: 3.2, color: 0x2f4a6e, glow: 0x8DB0E4, glowI: 0.6, moons: 1 });
+makePlanet(fcPlane.group, { x: -17, y: 11, z: -24, r: 3.2, color: 0x46324f, glow: 0x9B8DE4, glowI: 0.6, moons: 1 });
+makePlanet(collabGroup, { x: 18.5, y: -11, z: -26, r: 3.5, color: 0x244b78, glow: 0x6FB1E0, glowI: 0.6, moons: 2 });
+
+// 9. YOUR DATA (closing)
+// ====================================================================
+const FINAL = new THREE.Vector3(0, 0, -218);
+const finalGroup = new THREE.Group(); finalGroup.position.copy(FINAL); scene.add(finalGroup);
+const finalSpin = new THREE.Group(); finalGroup.add(finalSpin); finalGroup.visible = false;
+finalSpin.add(new THREE.Mesh(new THREE.IcosahedronGeometry(1.7, 1), new THREE.MeshBasicMaterial({ color: ACCENT, wireframe: true, transparent: true, opacity: 0.42 })));
+let finalPts = null;
+(function () {
+  const n = 300, pos = new Float32Array(n * 3), target = new Float32Array(n * 3), scatter = new Float32Array(n * 3);
+  let s = 11; const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  for (let i = 0; i < n; i++) {
+    const u = rnd() * 2 - 1, t = rnd() * 6.2832, q = Math.sqrt(1 - u * u), r = 1.45 + rnd() * 0.55;
+    target[i * 3] = r * q * Math.cos(t); target[i * 3 + 1] = r * u; target[i * 3 + 2] = r * q * Math.sin(t);
+    const rr = 4 + rnd() * 7, u2 = rnd() * 2 - 1, t2 = rnd() * 6.2832, q2 = Math.sqrt(1 - u2 * u2);
+    scatter[i * 3] = rr * q2 * Math.cos(t2); scatter[i * 3 + 1] = rr * u2; scatter[i * 3 + 2] = rr * q2 * Math.sin(t2);
+    pos[i * 3] = scatter[i * 3]; pos[i * 3 + 1] = scatter[i * 3 + 1]; pos[i * 3 + 2] = scatter[i * 3 + 2];
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  finalSpin.add(new THREE.Points(g, new THREE.PointsMaterial({ color: ACCENT, size: 0.05, transparent: true, opacity: 0.85, map: dotTex, depthWrite: false })));
+  finalPts = { geo: g, pos, target, scatter, n };
+})();
+
+// ====================================================================
+// COVEXE (his project) - a clean panel world, met just after the figures
+// ====================================================================
+const COVP = new THREE.Vector3(7, 0.8, -234);
+const covexe = chartPlane(6.6, 3.7, COVP);
+(function () {   // soft accent halo behind the panel, so the platform reads as its own place
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: nebulaTexture(ACCENT), transparent: true, opacity: 0.20, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  halo.scale.set(10.6, 7.4, 1); halo.position.set(0, 0, -0.4); covexe.group.add(halo);
+})();
+function covPill(ctx, x, y, label, font) {
+  ctx.font = font; const tw = ctx.measureText(label).width, padX = 20, h = 50, w = tw + padX * 2;
+  ctx.fillStyle = 'rgba(141,176,228,0.10)'; ctx.strokeStyle = 'rgba(141,176,228,0.55)'; ctx.lineWidth = 2;
+  roundRect(ctx, x, y - h / 2, w, h, 10); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ECEBE4'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillText(label, x + w / 2, y + 1);
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left'; return w;
+}
+const COV_TILES = [];
+function drawCovexe() {
+  const ctx = covexe.ctx, W = covexe.lw, H = covexe.lh, L = 72;
+  ctx.setTransform(covexe.dpr, 0, 0, covexe.dpr, 0, 0); panelBg(ctx, W, H);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#8DB0E4'; ctx.font = '700 21px Open Sans'; ctx.letterSpacing = '3px'; ctx.fillText('MY PROJECT', L, 96); ctx.letterSpacing = '0px';
+  ctx.fillStyle = '#ECEBE4'; ctx.font = '700 62px Open Sans'; ctx.fillText('Covexe', L, 168);
+  const wmW = ctx.measureText('Covexe').width;
+  ctx.font = '600 24px Open Sans'; ctx.fillStyle = '#8DB0E4';
+  const dx = L + wmW + 24; ctx.fillText('covexe.com  ↗', dx, 168);
+  const dw = ctx.measureText('covexe.com').width; ctx.strokeStyle = 'rgba(141,176,228,0.55)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(dx, 177); ctx.lineTo(dx + dw, 177); ctx.stroke();
+  ctx.fillStyle = '#C9C8C0'; ctx.font = '400 29px Open Sans'; ctx.fillText('One platform for the whole systematic review.', L, 224);
+  // the pipeline, search to publication, as a clean row of steps
+  const steps = ['Search', 'Screen', 'Extract', 'Meta-analysis', 'Report'], pf = '600 21px Open Sans', arrow = 32;
+  ctx.font = pf; let total = arrow * (steps.length - 1); steps.forEach(s => total += ctx.measureText(s).width + 40);
+  let x = (W - total) / 2; const y = 332;
+  COV_TILES.length = 0;
+  steps.forEach((s, i) => { const w = ctx.measureText(s).width + 40; COV_TILES.push({ s, cx: x + w / 2, cy: y, w, h: 50 }); x += w + (i < steps.length - 1 ? arrow : 0); });
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#9C9B91'; ctx.font = '400 23px Open Sans';
+  ctx.fillText('40+ statistical methods, validated against R.', L, 446);
+  ctx.fillText('AI assists, every value cites its source, and your data stays in the browser.', L, 488);
+  covexe.tex.needsUpdate = true;
+}
+drawCovexe();
+let covexePulseData = null;
+(function raiseCovexeTiles() {
+  const W = covexe.lw, H = covexe.lh, sx = covexe.w / W, sy = covexe.h / H, Z = .16, pts = [];
+  const tileMat = new THREE.MeshPhysicalMaterial({ color: 0x111823, roughness: .4, metalness: .1, clearcoat: 1, clearcoatRoughness: .25, emissive: 0x0b1628, emissiveIntensity: .5 });
+  COV_TILES.forEach(t => {
+    const w = t.w * sx, h = t.h * sy, d = .1;
+    const tile = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 4, Math.min(w, h) * .2), tileMat); tile.raycast = () => {};
+    tile.position.set((t.cx - W / 2) * sx, (H / 2 - t.cy) * sy, Z); covexe.face.add(tile);
+    const c = document.createElement('canvas'), S = 4; c.width = Math.round(t.w * S); c.height = Math.round(t.h * S); const x = c.getContext('2d');
+    x.scale(S, S); x.strokeStyle = 'rgba(141,176,228,.7)'; x.lineWidth = 1.5; roundRect(x, 1, 1, t.w - 2, t.h - 2, 10); x.stroke();
+    x.fillStyle = '#ECEBE4'; x.font = '600 21px Open Sans'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t.s, t.w / 2, t.h / 2 + 1);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const lab = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })); lab.raycast = () => {};
+    lab.position.z = d / 2 + .002; tile.add(lab);
+    pts.push(new THREE.Vector3(tile.position.x, tile.position.y, Z));
+  });
+  // light runs from step to step along a thin line
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: .45 }));
+  line.position.z = -.02; line.raycast = () => {}; covexe.face.add(line);
+  const pulse = new THREE.Sprite(new THREE.SpriteMaterial({ map: nebulaTexture(ACCENT), color: 0xbcd4f5, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  pulse.scale.set(.5, .5, 1); covexe.face.add(pulse);
+  const total = pts.reduce((a, p, i) => a + (i ? p.distanceTo(pts[i - 1]) : 0), 0);
+  covexePulseData = { pulse, pts, total, Z };
+})();
+// the panel is a live link to covexe.com (reuses the journey's built-in userData.url click handling)
+const covexeLink = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 3.7), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+covexeLink.position.set(0, 0, 0.05); covexeLink.userData.url = 'https://covexe.com'; covexe.group.add(covexeLink);
+
+// ====================================================================
+// STATIONS
+// ====================================================================
+const off = (p, dx, dy, dz) => p.clone().add(new THREE.Vector3(dx, dy, dz));
+const STATIONS = [
+  { name: 'Earth', cap: '<b>Each spike is a country.</b> Press play to run 35 years.', spin: globe, picks: () => spikes, camPos: new THREE.Vector3(0, 0.35, 3.7), camTarget: new THREE.Vector3(0, 0, 0), pop: 1, time: 1, spinIdle: 0.0006 },
+  { name: 'Burden / velocity', cap: '<b>High, and still rising.</b>', spin: scatterSpin, picks: () => scatterPoints, camPos: off(SCATTER, 0, 1.8, 10.5), camTarget: SCATTER.clone(), pop: 1, wide: 1.2 },
+  { name: 'Early-onset shift', cap: '<b>Cancer is striking earlier.</b>', spin: rankSpin, picks: () => [], camPos: off(RANK, 0, 3.6, 9.5), camTarget: off(RANK, 0, 0.9, 0), wide: 1.35 },
+  { name: 'Diet', cap: '<b>Protective foods shrink, risk foods grow.</b>', spin: dietSpin, picks: () => dietFoods, camPos: off(DIETP, 0, 0.35, 10.6), camTarget: off(DIETP, 0, 0.3, 0), time: 1, wide: 1.3 },
+  { name: 'Cancer', cap: '<b>13 obesity-linked cancers.</b> Warm ridges are rising.', spin: cancerSpin, picks: () => cancerLines, camPos: off(CANP, -1.4, 4.2, 16.5), camTarget: off(CANP, 0, -0.2, -0.6), time: 1, csex: 1, wide: 1.35 },
+  { name: 'Obesity drives cancer', cap: '<b>Obesity today, cancer tomorrow.</b> Slide the lag.', spin: lagPlane.group, picks: () => [], camPos: off(LAGP, 0, 0, 6.4), camTarget: LAGP.clone(), pop: 1, wide: 1.75, aux: { label: 'lag', min: 0, max: 15, on: v => { lag = v; drawLag(); document.getElementById('aux-val').textContent = v + ' yr'; } }, capM: 1 },
+  { name: 'Forecast', cap: '<b>On course for ~22% of youth by 2050.</b>', spin: fcPlane.group, picks: () => [], camPos: off(FCP, 0, 0, 6.4), camTarget: FCP.clone(), pop: 1, wide: 1.75, capM: 1 },
+  { name: 'Causal thinking', cap: '<b>Backdoor paths, closed before estimating.</b>', spin: dagSpin, picks: () => dagPicks, camPos: off(DAGP, 0, 0.4, 9.6), camTarget: off(DAGP, 0, 0.2, 0) },
+  { name: 'Multivariable model', cap: '<b>Many inputs, one outcome.</b> A live OLS fit, residuals shown.', spin: regSpin, picks: () => [], camPos: off(REGP, 0, 0.5, 10.0), camTarget: off(REGP, 0, 0.1, 0), spinIdle: 0.0016 },
+  { name: 'Networks', cap: '<b>Disease rarely travels alone.</b> Edges are comorbidity ties.', spin: netSpin, picks: () => netPicks, camPos: off(NETP, 0, 0.9, 11), camTarget: off(NETP, 0, 0.8, 0), spinIdle: 0.0012 },
+  { name: 'Collaborate', cap: '<b>Forest, funnel, survival, ROC. Computed live.</b>', spin: collabSpin, picks: () => [], camPos: off(COLLAB, 0, 1.25, 9.2), camTarget: off(COLLAB, 0, 1.15, 0), wide: 1.5, capM: 1 },
+  { name: 'Covexe', cap: '<b>My project.</b> One place for the whole systematic review.', spin: covexe.group, picks: () => [covexeLink], camPos: off(COVP, 0, 0.35, 9.3), camTarget: off(COVP, 0, 0.15, 0), wide: 1.18, capM: 1 },
+  { name: 'The analyst', cap: '<b>Five global datasets. Peer-reviewed work on obesity, diet and cancer.</b>', spin: aboutSpin, picks: () => aboutPicks, camPos: off(ABP, 0, 0, 7.2), camTarget: ABP.clone(), spinIdle: 0.0015, wide: 1.22 },
+  { name: 'The research library', cap: '<b>Step inside the research library.</b>', spin: storySpin, picks: () => [], camPos: off(STORYP, 0, 0.5, 7), camTarget: off(STORYP, 0, 0.5, 0) }
+];
+const N = STATIONS.length;
+const WORLD_GROUPS = [globePivot, scatterGroup, rankGroup, dietGroup, cancerGroup, lagPlane.group, fcPlane.group, dagGroup, regGroup, netGroup, collabGroup, covexe.group, aboutGroup, storyGroup];
+const curTarget = STATIONS[0].camTarget.clone(), desiredPos = new THREE.Vector3(), desiredTarget = new THREE.Vector3();
+let curStation = -1;
+
+// dot nav + mobile station list
+const dotnav = document.getElementById('dotnav');
+const stlistEl = document.getElementById('stlist');
+let scrollAnimId = 0;
+function scrollToStation(i) {   // consistent eased glide (native smooth-scroll duration is engine-dependent)
+  const top = i / (N - 1) * (document.body.scrollHeight - innerHeight);
+  if (REDUCE) { scrollTo(0, top); return; }
+  const from = scrollY, d = top - from; if (Math.abs(d) < 2) { scrollTo(0, top); return; }
+  const dur = clamp(560 + 300 * Math.abs(d) / innerHeight, 650, 1500), t0 = performance.now(), id = ++scrollAnimId;
+  const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  document.documentElement.style.scrollSnapType = 'none';   // proximity snap would coerce every written frame and stair-step the glide
+  (function step() {
+    if (id !== scrollAnimId) { document.documentElement.style.scrollSnapType = ''; return; }   // cancelled by user input
+    const t = clamp((performance.now() - t0) / dur, 0, 1); scrollTo(0, from + d * ease(t));
+    if (t < 1) requestAnimationFrame(step); else document.documentElement.style.scrollSnapType = '';
+  })();
+}
+STATIONS.forEach((s, i) => {
+  const b = document.createElement('button'); b.setAttribute('aria-label', s.name); b.innerHTML = '<span class="dot-name">' + (i + 1) + '. ' + s.name + '</span>'; b.addEventListener('click', () => scrollToStation(i)); dotnav.appendChild(b);
+  const l = document.createElement('button'); l.textContent = String(i + 1).padStart(2, '0') + '  ' + s.name; l.addEventListener('click', e => { e.stopPropagation(); stlistEl.classList.remove('show'); scrollToStation(i); }); stlistEl.appendChild(l);
+});
+document.getElementById('station').addEventListener('click', () => { if (innerWidth <= 640) stlistEl.classList.toggle('show'); });
+// demo flight (auto fly-through everything, then back to the beginning)
+// demo flight: continuous cinematic camera (fly + zoom-in dwell at each world, forward through all)
+let demoActive = false, demoStart = 0; const DWELL = 1600, TRAVEL = 2300;
+function stopTour(instant) {
+  const btn = document.getElementById('tour'); demoEnding = false;
+  if (instant) {   // hard reset only when handing off to the story flight; user interrupts ease out in animate()
+    camera.up.set(0, 1, 0); rollCur = 0; camera.fov = BF(); camera.updateProjectionMatrix();
+    if (demoStreaks) { demoStreaks.visible = false; demoStreaks.material.opacity = 0; }
+  }
+  btn.dataset.tip = 'Auto tour'; btn.setAttribute('aria-label', 'Auto tour');
+  if (!demoActive) { btn.classList.remove('on'); return; }
+  demoActive = false; btn.classList.remove('on');
+  const cur = clamp(Math.round(curStation < 0 ? 0 : curStation), 0, N - 1); scrollTo(0, cur / (N - 1) * (document.body.scrollHeight - innerHeight));
+}
+function startTour() { if (demoActive) { stopTour(); return; } demoActive = true; const b = document.getElementById('tour'); b.classList.add('on'); b.dataset.tip = 'Stop tour'; b.setAttribute('aria-label', 'Stop tour'); demoStart = performance.now(); }
+// ---- cinematic demo camera state ----
+const demoPos = new THREE.Vector3(), demoTgt = new THREE.Vector3(); let demoRoll = 0, demoFov = 42, demoEnding = false, rollCur = 0;
+const _up0 = new THREE.Vector3(0, 1, 0);
+function camOf(st, fit) { return st.camTarget.clone().add(st.camPos.clone().sub(st.camTarget).multiplyScalar(fit)); }   // scale the OFFSET, like the scroll path
+function orbitDwell(st, p, fit) {   // slow arc around the world; returns to the plain pose at p=0 and p=1 so it joins travel seamlessly
+  const tgt = st.camTarget.clone(), off = camOf(st, fit).sub(tgt), s = Math.sin(p * Math.PI);
+  off.applyAxisAngle(_up0, 0.2 * s).multiplyScalar(1 - 0.07 * s);
+  demoPos.copy(tgt).add(off); demoPos.y += 0.16 * s;
+  demoTgt.copy(tgt); demoRoll = 0; demoFov = BF();
+}
+function travelArc(a, b, e, fit) {   // lifted bezier swoop from world a to world b
+  const A = camOf(a, fit), B = camOf(b, fit), mid = A.clone().add(B).multiplyScalar(0.5);
+  mid.y += 3.6; mid.z += 4.4; const it = 1 - e;
+  demoPos.set(it * it * A.x + 2 * it * e * mid.x + e * e * B.x, it * it * A.y + 2 * it * e * mid.y + e * e * B.y, it * it * A.z + 2 * it * e * mid.z + e * e * B.z);
+  demoTgt.lerpVectors(a.camTarget, b.camTarget, e);
+  demoRoll = clamp((B.x - A.x) * 0.012, -0.35, 0.35) * Math.sin(e * Math.PI);
+  demoFov = BF() + 7 * Math.sin(e * Math.PI);
+}
+document.getElementById('tour').addEventListener('click', startTour);
+addEventListener('wheel', () => { earthIntro = false; scrollAnimId++; if (demoActive) stopTour(); }, { passive: true });
+
+const elDs = document.getElementById('ds'), elSex = document.getElementById('csex'), elAux = document.getElementById('aux'), elTimeline = document.getElementById('timeline');
+function onStation(i) {
+  const s = STATIONS[i]; selected = null; spinVelX = 0; spinVelY = 0; spinTarget = null;
+  document.getElementById('st-idx').textContent = String(i + 1).padStart(2, '0') + ' / ' + String(N).padStart(2, '0');
+  document.getElementById('st-name').textContent = s.name;
+  document.getElementById('st-cap').innerHTML = s.cap;
+  document.body.classList.toggle('cap-m', !!s.capM);   // phones: the card text is too small, so show the one-line takeaway
+  // choreographed arrival: title first, caption a beat later
+  const stEl = document.getElementById('station'); stEl.style.animation = 'none'; void stEl.offsetWidth; stEl.style.animation = 'fadein .5s cubic-bezier(.16,1,.3,1)';
+  const lg = document.getElementById('legend'); lg.innerHTML = s.cap; lg.style.animation = 'none'; void lg.offsetWidth; lg.style.animation = 'fadein .55s cubic-bezier(.16,1,.3,1) .08s both';
+  document.getElementById('yourdata').classList.toggle('show', false);
+  dotnav.querySelectorAll('button').forEach((b, j) => b.classList.toggle('on', j === i));
+  stlistEl.querySelectorAll('button').forEach((b, j) => b.classList.toggle('on', j === i));
+  elDs.style.display = s.pop ? '' : 'none';
+  elSex.style.display = s.csex ? '' : 'none';
+  elTimeline.style.display = s.time ? '' : 'none';
+  if (s.aux) { elAux.style.display = ''; const sl = document.getElementById('aux-slider'); sl.min = s.aux.min; sl.max = s.aux.max; if (s.aux.val == null) s.aux.val = s.aux.def != null ? s.aux.def : s.aux.min; sl.value = s.aux.val; document.getElementById('aux-label').textContent = s.aux.label; s.aux.on(s.aux.val); }
+  else elAux.style.display = 'none';
+  document.getElementById('methods').classList.toggle('show', s.name === 'Collaborate');
+  document.getElementById('story-trigger').classList.toggle('show', s.name === 'The research library');
+  const isEarth = s.name === 'Earth'; document.getElementById('datahint').classList.toggle('show', isEarth); if (isEarth) updateDataHint();
+  panel.classList.remove('show');
+}
+
+// ---- interaction ----
+const ray = new THREE.Raycaster(); ray.params.Points.threshold = 0.1; const ndc = new THREE.Vector2();
+let down = null, dragging = false, last = null, hovered = null, hoverT = 0, selected = null;
+let spinVelX = 0, spinVelY = 0, spinTarget = null, lastMoveT = 0;
+function setNdc(e) { const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); }
+function pick(e) { setNdc(e); ray.setFromCamera(ndc, camera); const h = ray.intersectObjects(STATIONS[Math.max(0, curStation)].picks(), false); return h.length ? h[0].object : null; }
+function setHover(m) { if (hovered && hovered !== m && hovered !== (selected && selected.mesh)) hovered.material = hovered.userData.mat0; if (m && m !== (selected && selected.mesh)) m.material = hiMat; hovered = m; }
+canvas.addEventListener('pointerdown', e => { earthIntro = false; scrollAnimId++; if (demoActive) stopTour(); spinVelX = 0; spinVelY = 0; spinTarget = STATIONS[Math.max(0, curStation)].spin; lastMoveT = performance.now(); down = { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', axis: null }; last = { x: e.clientX, y: e.clientY }; dragging = false; });
+addEventListener('pointercancel', () => { down = null; dragging = false; spinVelX = 0; spinVelY = 0; });   // browser claimed the gesture (iOS scroll): keep state clean
+canvas.addEventListener('pointermove', e => {
+  if (down) {
+    if (Math.abs(e.clientX - down.x) > 4 || Math.abs(e.clientY - down.y) > 4) dragging = true;
+    if (storyMode) return;
+    if (down.touch) {   // touch: horizontal drags spin the world, vertical drags scroll the journey (touch-action: pan-y)
+      if (!down.axis) { const adx = Math.abs(e.clientX - down.x), ady = Math.abs(e.clientY - down.y); if (adx > 6 || ady > 6) down.axis = adx > ady ? 'h' : 'v'; }
+      if (down.axis !== 'h') { last = { x: e.clientX, y: e.clientY }; return; }
+    }
+    const now = performance.now(), dtMs = Math.max(4, now - lastMoveT);
+    const sp = STATIONS[Math.max(0, curStation)].spin; spinTarget = sp;
+    const dx = (e.clientX - last.x) * 0.005, dy = (e.clientY - last.y) * 0.005;
+    sp.rotation.y += dx; sp.rotation.x = clamp(sp.rotation.x + dy, -1.2, 1.2);
+    spinVelY = dx / (dtMs / 16.67); spinVelX = dy / (dtMs / 16.67); lastMoveT = now;
+    last = { x: e.clientX, y: e.clientY }; return;
+  }
+  if (storyMode) return;
+  const now = performance.now(); if (now - hoverT < 33) return; hoverT = now;
+  const m = pick(e);
+  if (m && m.userData.url) { setHover(null); canvas.style.cursor = 'pointer'; }
+  else if (m && m.userData.tip) { setHover(m); showInfo(m.userData.tip()); canvas.style.cursor = 'pointer'; }
+  else { setHover(null); if (selected) showInfo(selected.tip()); else panel.classList.remove('show'); canvas.style.cursor = ''; }
+});
+addEventListener('pointerup', e => {
+  if (down && performance.now() - lastMoveT > 90) { spinVelX = 0; spinVelY = 0; }
+  const click = down && !dragging; down = null; if (!click) return;
+  if (storyMode) return;
+  const m = pick(e);
+  if (m && m.userData.url) { open(m.userData.url, '_blank'); return; }
+  if (m && m.userData.tip) { if (selected && selected.mesh) selected.mesh.material = selected.mesh.userData.mat0; selected = { mesh: m, tip: m.userData.tip }; m.material = hiMat; showInfo(m.userData.tip()); }
+  else { if (selected && selected.mesh) selected.mesh.material = selected.mesh.userData.mat0; selected = null; panel.classList.remove('show'); }
+});
+
+// ---- controls ----
+const scrub = document.getElementById('scrub'), yearEl = document.getElementById('year'), playBtn = document.getElementById('play');
+function yearLabel() { const s = STATIONS[Math.max(0, curStation)]; if (s.spin === dietSpin) return DIET.yearsF[dietIdx()]; if (s.spin === cancerSpin) return CAN.years[canIdx()]; return OB.layers[pop].years[obIdx()]; }
+function refreshAll() { refreshSpikes(); refreshDiet(); refreshCancer(); if (selected) showInfo(selected.tip()); }
+function setTime(t) { tNorm = clamp(t, 0, 1); scrub.value = Math.round(tNorm * 1000); yearEl.textContent = yearLabel(); refreshAll(); updateDataHint(); }
+function setPop(p) { pop = p; document.querySelectorAll('#ds button').forEach(b => b.classList.toggle('on', b.dataset.ds === p)); buildScatter(); refreshAll(); drawLag(); drawForecast(); updateDataHint(); yearEl.textContent = yearLabel(); }
+function setSex(s) { csex = s; document.querySelectorAll('#csex button').forEach(b => b.classList.toggle('on', b.dataset.sex === s)); buildCancer(); if (selected) showInfo(selected.tip()); }
+document.querySelectorAll('#ds button').forEach(b => b.addEventListener('click', () => { if (b.dataset.ds !== pop) setPop(b.dataset.ds); }));
+document.querySelectorAll('#csex button').forEach(b => b.addEventListener('click', () => { if (b.dataset.sex !== csex) setSex(b.dataset.sex); }));
+scrub.addEventListener('input', () => { earthIntro = false; stop(); setTime(+scrub.value / 1000); });
+document.getElementById('aux-slider').addEventListener('input', e => { const s = STATIONS[Math.max(0, curStation)]; if (s.aux) { s.aux.val = +e.target.value; s.aux.on(s.aux.val); } });
+let timer = null;
+function stop() { if (timer) { clearInterval(timer); timer = null; } playBtn.innerHTML = '&#9654;'; }
+function play() { earthIntro = false; if (timer) return stop(); playBtn.innerHTML = '&#10073;&#10073;'; timer = setInterval(() => { const s = STATIONS[Math.max(0, curStation)]; const K = s.spin === dietSpin ? DIET.yearsF.length : s.spin === cancerSpin ? CAN.years.length : OB.layers[pop].years.length; setTime(tNorm >= 0.999 ? 0 : Math.min(1, tNorm + 1 / (K - 1))); }, 520); }
+playBtn.addEventListener('click', play);
+
+// quote overlay: animated open/close, scroll lock, Escape
+const qov = document.getElementById('quote-overlay');
+function openQuote() { qov.classList.add('show'); if (!document.body.classList.contains('story-on')) document.body.style.overflow = 'hidden'; }
+function closeQuote() { qov.classList.remove('show'); if (!document.body.classList.contains('story-on')) document.body.style.overflow = ''; }
+document.getElementById('open-quote').addEventListener('click', openQuote);
+document.getElementById('yd-cta').addEventListener('click', openQuote);
+// deep link: the other pages send people to index.html#hire or index.html#contact
+if (location.hash === '#hire' || location.hash === '#contact') { history.replaceState(null, '', location.pathname); openQuote(); }
+addEventListener('hashchange', () => { if (location.hash === '#hire' || location.hash === '#contact') { history.replaceState(null, '', location.pathname); openQuote(); } });
+// in-sheet contact form (FormSubmit AJAX): for the majority with no desktop mail client
+const qform = document.getElementById('qform');
+if (qform) qform.addEventListener('submit', e => {
+  e.preventDefault();
+  const btn = qform.querySelector('.qf-send'), ok = qform.querySelector('.qf-ok'), fd = new FormData(qform);
+  const topicEl = document.querySelector('[data-q=topic] .opt.on');
+  const topic = topicEl ? topicEl.textContent : 'Research collaboration';
+  btn.disabled = true; btn.textContent = 'Sending…';
+  fetch('https://formsubmit.co/ajax/bookhaali@gmail.com', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify({ name: fd.get('name') || '(no name)', email: fd.get('email'), message: fd.get('message'), _subject: 'Portfolio contact: ' + topic, topic })
+  }).then(r => r.ok ? r.json() : Promise.reject()).then(() => {
+    qform.querySelectorAll('input,textarea,.qf-send').forEach(el => el.style.display = 'none');
+    ok.hidden = false;
+  }).catch(() => {
+    btn.disabled = false; btn.textContent = 'Send';
+    ok.hidden = false; ok.style.color = '#D98A6E'; ok.textContent = 'Could not send. Please use the email button above.';
+  });
+});
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (qov.classList.contains('show')) { closeQuote(); return; }
+    if (demoActive) { stopTour(); return; }
+    return;
+  }
+  if (qov.classList.contains('show') || storyMode || arriveActive) return;
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === 'ArrowUp' || e.key === 'PageUp') {
+    e.preventDefault();
+    const intro = document.getElementById('intro'); if (intro) intro.classList.add('gone');
+    earthIntro = false; if (demoActive) stopTour();
+    const cur = clamp(Math.round(curStation < 0 ? 0 : curStation), 0, N - 1);
+    const next = clamp(cur + (e.key === 'ArrowDown' || e.key === 'PageDown' ? 1 : -1), 0, N - 1);
+    scrollToStation(next);
+  }
+});
+document.getElementById('q-copy').addEventListener('click', e => { const b = e.currentTarget; const done = () => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy email'; }, 1600); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText('bookhaali@gmail.com').then(done, done); else done(); });
+document.getElementById('collab-cta').addEventListener('click', () => { location.href = 'mailto:bookhaali@gmail.com?subject=' + encodeURIComponent('Research collaboration') + '&body=' + encodeURIComponent('Topic (obesity / early-onset cancer / diet / NCDs / review):\n\nA bit about your project:'); });
+let mStudies = 10;
+document.querySelectorAll('#mchips .mchip').forEach(b => b.addEventListener('click', () => { document.querySelectorAll('#mchips .mchip').forEach(x => x.classList.toggle('on', x === b)); gMethod = b.dataset.m; document.getElementById('mstudies').style.display = gMethod === 'meta' ? '' : 'none'; drawCollab(mStudies); }));
+document.getElementById('mstudies').addEventListener('input', e => { mStudies = +e.target.value; if (gMethod === 'meta') drawCollab(mStudies); });
+let hintHidden = false;
+addEventListener('scroll', () => {
+  if (stlistEl.classList.contains('show')) stlistEl.classList.remove('show');
+  if (!hintHidden && scrollY > 40) { hintHidden = true; const h = document.querySelector('.hint'); if (h) { h.style.transition = 'opacity .6s'; h.style.opacity = '0'; } }
+}, { passive: true });
+document.getElementById('close-quote').addEventListener('click', closeQuote);
+qov.addEventListener('click', e => { if (e.target === qov) closeQuote(); });
+
+// ====================================================================
+// WARP TRANSITION (3D flight into research.html and return back)
+// ====================================================================
+const GALP = new THREE.Vector3(0, 0, -640);
+const corridor = (function () { const n = 2300, g = new THREE.BufferGeometry(), pos = new Float32Array(n * 6); for (let i = 0; i < n; i++) { const x = (Math.random() - 0.5) * 92, y = (Math.random() - 0.5) * 64, z = -195 - Math.random() * 470, len = 4 + Math.random() * 12; pos[i * 6] = x; pos[i * 6 + 1] = y; pos[i * 6 + 2] = z; pos[i * 6 + 3] = x; pos[i * 6 + 4] = y; pos[i * 6 + 5] = z + len; } g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const ls = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x9ec0ee, transparent: true, opacity: 0 })); ls.visible = false; scene.add(ls); return ls; })();
+// speed streaks for the cinematic flight (shown only while travelling)
+const demoStreaks = (function () { const n = 900, g = new THREE.BufferGeometry(), pos = new Float32Array(n * 6); for (let i = 0; i < n; i++) { const x = (Math.random() - 0.5) * 70, y = (Math.random() - 0.5) * 44, z = 6 - Math.random() * 300, len = 1.4 + Math.random() * 3.4; pos[i * 6] = x; pos[i * 6 + 1] = y; pos[i * 6 + 2] = z; pos[i * 6 + 3] = x; pos[i * 6 + 4] = y; pos[i * 6 + 5] = z + len; } g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const ls = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xAEC9F2, transparent: true, opacity: 0, fog: false })); ls.visible = false; scene.add(ls); return ls; })();
+const RETURN_DUR = 4600, RET_CP = new THREE.Vector3(50, 18, -80), STORY_ZERO = new THREE.Vector3(0, 0, 0);
+let storyMode = null, storyT0 = 0; const flightStart = new THREE.Vector3(), flightStartTgt = new THREE.Vector3();
+const WARP_DUR = 3200, WARP_END = GALP.clone().add(new THREE.Vector3(0, 0, 17));
+let warpDone = false; const warpFade = document.getElementById('warp-fade');
+function enterStory() {
+  if (storyMode) return;
+  if (demoActive) stopTour(true);
+  spinVelX = 0; spinVelY = 0;
+  flightStart.copy(camera.position); flightStartTgt.copy(curTarget);
+  storyMode = 'in'; storyT0 = performance.now(); warpDone = false;
+  corridor.visible = true; corridor.material.opacity = 0;
+  if (warpFade) warpFade.style.opacity = 0;
+  document.body.style.overflow = 'hidden'; document.body.classList.add('story-on');
+}
+
+document.getElementById('story-trigger').addEventListener('click', enterStory);
+{ const _nr = document.getElementById('nav-research'); if (_nr) _nr.addEventListener('click', e => { e.preventDefault(); enterStory(); }); }
+
+const qSel = { topic: 'Obesity / NCDs' };
+function quoteUpdate() {
+  const cta = document.getElementById('q-cta');
+  if (!cta) return;
+  cta.href = 'mailto:bookhaali@gmail.com?subject=' + encodeURIComponent('Research collaboration: ' + qSel.topic) + '&body=' + encodeURIComponent('Topic: ' + qSel.topic + '\n\nProject details:');
+}
+document.querySelectorAll('.q').forEach(q => q.querySelectorAll('.opt').forEach(o => o.addEventListener('click', () => {
+  q.querySelectorAll('.opt').forEach(x => x.classList.remove('on'));
+  o.classList.add('on');
+  qSel[q.dataset.q] = o.dataset.v;
+  quoteUpdate();
+})));
+quoteUpdate();
+
+// ---- scroll-snap sections (stable landing on each station) ----
+const ssEl = document.getElementById('scroll-space'); ssEl.style.height = 'auto';
+for (let i = 0; i < N; i++) { const d = document.createElement('div'); d.className = 'snap'; ssEl.appendChild(d); }
+
+// ---- init ----
+buildScatter(); buildSurface(); buildDiet(); buildCancer(); setTime(1); drawLag(); drawForecast(); drawCollab(META.length); drawStoryTable();
+// pre-upload the heavy canvas textures so first arrival at a world doesn't hitch
+[lagPlane.tex, fcPlane.tex, forest.tex, funnel.tex, storyTablePlane.tex].forEach(t => renderer.initTexture(t));
+// re-render canvas-baked text once the webfont is ready (otherwise 3D typography keeps the fallback font forever)
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => {
+  scene.traverse(o => { if (o.userData && o.userData.kind === 'label' && o.userData.set && o.userData.text) o.userData.set(o.userData.text); });
+  drawLag(); drawForecast(); drawCollab(mStudies); drawStoryTable();
+});
+
+// ---- loop ----
+const scrollFrac = () => { const h = document.body.scrollHeight - innerHeight; return h > 0 ? clamp(scrollY / h, 0, 1) : 0; };
+// Earth data intro: on arrival, the world's obesity rises 1990->2024 (spikes grow, % counts up)
+let earthIntro = false, earthIntroT0 = 0;
+function startEarthIntro() { earthIntro = true; earthIntroT0 = performance.now(); }
+function updateDataHint() {
+  const num = document.getElementById('dh-num'); if (!num) return;
+  const g = OB.layers[pop].global, i = obIdx(), yrs = OB.layers[pop].years;
+  num.textContent = g[i].toFixed(1) + '%';
+  document.getElementById('dh-lab').textContent = (innerWidth <= 640 ? '' : "of the world's ") + (pop === 'adol' ? 'youth' : 'adults') + ' live with obesity';
+  document.getElementById('dh-sub').textContent = yrs[0] + '  ' + g[0].toFixed(1) + '%   →   ' + yrs[i] + '  ' + g[i].toFixed(1) + '%';
+}
+let parX = 0, parY = 0, rafId = 0;
+function animate() {
+  rafId = requestAnimationFrame(animate);
+  const nowT = performance.now(), dt = Math.min(0.1, Math.max(0.001, (nowT - _lastT) / 1000)); _lastT = nowT;
+  const K = k => 1 - Math.pow(1 - k, dt * 60);   // framerate-independent equivalent of a per-frame lerp factor
+  const PORT = innerWidth / innerHeight < 0.8;
+  const fit = clamp(1.5 / Math.max(0.42, innerWidth / innerHeight), 1, PORT ? 1.7 : 2.0);   // portrait: fill the screen instead of retreating
+  if (twinkleMat && !REDUCE) twinkleMat.uniforms.uT.value = nowT * 0.001;
+  if (!REDUCE) {
+    updateOrbiters(dt * 60);
+    const tk = K(0.06);
+    for (const t of TILTS) { t.x += (_ptr.y * .16 - t.x) * tk; t.y += (_ptr.x * .26 - t.y) * tk; t.o.rotation.x = t.x; t.o.rotation.y = t.y; if (t.band) t.band.offset.x = -t.y * 1.6 + t.x * .6; }
+  }
+  if (storyMode) {
+    for (const g of WORLD_GROUPS) g.visible = false;
+    corridor.visible = true;
+    const now = performance.now(), e = smooth(clamp((now - storyT0) / WARP_DUR, 0, 1)), it = 1 - e;
+    const cx = (flightStart.x + WARP_END.x) / 2 - 16, cy = (flightStart.y + WARP_END.y) / 2 + 11, cz = (flightStart.z + WARP_END.z) / 2;
+    camera.position.set(
+      it * it * flightStart.x + 2 * it * e * cx + e * e * WARP_END.x,
+      it * it * flightStart.y + 2 * it * e * cy + e * e * WARP_END.y,
+      it * it * flightStart.z + 2 * it * e * cz + e * e * WARP_END.z);
+    curTarget.lerpVectors(flightStartTgt, GALP, e); camera.lookAt(curTarget);
+    corridor.material.opacity = Math.sin(e * Math.PI) * 1.15;
+    if (warpFade) warpFade.style.opacity = clamp((e - 0.62) / 0.32, 0, 1);
+    if (e >= 1 && !warpDone) { warpDone = true; location.assign('research.html'); }
+    render(); return;
+  }
+  if (arriveActive) {
+    for (const g of WORLD_GROUPS) g.visible = false;
+    globePivot.visible = true; corridor.visible = true;
+    if (!arriveT0) { globePivot.scale.setScalar(0.001); if (warpFade) warpFade.style.opacity = '1'; render(); return; }
+    const raw = clamp((nowT - arriveT0) / RETURN_DUR, 0, 1), t = smooth(raw), it = 1 - t;
+    const ep = STATIONS[0].camPos.clone().multiplyScalar(fit);
+    camera.position.set(
+      it * it * ARRIVE_START.x + 2 * it * t * RET_CP.x + t * t * ep.x,
+      it * it * ARRIVE_START.y + 2 * it * t * RET_CP.y + t * t * ep.y,
+      it * it * ARRIVE_START.z + 2 * it * t * RET_CP.z + t * t * ep.z);
+    curTarget.lerpVectors(STORY_ZERO, STATIONS[0].camTarget, t); camera.lookAt(curTarget);
+    globePivot.scale.setScalar(Math.max(0.001, smooth(clamp((raw - 0.2) / 0.8, 0, 1))));
+    corridor.material.opacity = Math.max(0, Math.sin(clamp(raw / 0.62, 0, 1) * Math.PI)) * 1.05;
+    if (warpFade) warpFade.style.opacity = Math.max(0, 1 - raw / 0.38);
+    if (raw >= 1) { arriveActive = false; globePivot.scale.setScalar(1); curStation = 0; onStation(0); curTarget.copy(STATIONS[0].camTarget); document.body.classList.remove('story-on'); document.body.style.overflow = ''; corridor.visible = false; if (warpFade) warpFade.style.opacity = '0'; if (!warpBack) showArrivalCue(); startEarthIntro(); try { scrollTo(0, 0); } catch (e) {} }
+    render(); return;
+  }
+  let focus, zoom = 1;
+  if (introActive) focus = 0;
+  else if (demoActive) {
+    const beat = DWELL + TRAVEL, el = performance.now() - demoStart, idx = Math.floor(el / beat);
+    if (idx >= N - 1) {
+      const dw = el - (N - 1) * beat; focus = N - 1; orbitDwell(STATIONS[N - 1], clamp(dw / DWELL, 0, 1), fit);
+      if (dw > DWELL + 500 && !demoEnding) { demoEnding = true; stopTour(true); }   // tour ends at the research-library gateway
+    } else {
+      const ph = el - idx * beat;
+      if (ph < DWELL) { focus = idx; orbitDwell(STATIONS[idx], ph / DWELL, fit); }
+      else { const e = smooth((ph - DWELL) / TRAVEL); focus = idx + e; travelArc(STATIONS[idx], STATIONS[idx + 1], e, fit); }
+    }
+  }
+  else focus = scrollFrac() * (N - 1);
+  for (let k = 0; k < WORLD_GROUPS.length; k++) {   // one world per beat, grown in/out smoothly instead of popping at the boundary
+    const g = WORLD_GROUPS[k], d = Math.abs(focus - k); g.visible = d < 0.95;
+    if (g.visible) { const w = 1 - smooth(clamp((d - 0.6) / 0.35, 0, 1)); g.scale.setScalar(Math.max(0.001, w)); }
+  }
+  moon.visible = focus < 1.8;
+  if (introActive) {
+    const t = Math.min(1, (performance.now() - introStart) / 3200), e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    const end = STATIONS[0].camPos.clone().multiplyScalar(fit);
+    camera.position.lerpVectors(introFrom, end, e); camera.lookAt(0, 0, 0);
+    if (t > 0.5) document.getElementById('intro').classList.add('gone');
+    if (t >= 1 || scrollY > 12) { introActive = false; curTarget.copy(STATIONS[0].camTarget); curStation = 0; onStation(0); document.getElementById('intro').classList.add('gone'); startEarthIntro(); }
+  } else if (demoActive) {
+    camera.position.lerp(demoPos, K(0.16)); curTarget.lerp(demoTgt, K(0.16));
+    const fwd = demoTgt.clone().sub(camera.position).normalize();
+    rollCur = demoRoll;
+    camera.up.copy(_up0).applyAxisAngle(fwd, rollCur); camera.lookAt(curTarget);
+    if (Math.abs(camera.fov - demoFov) > 0.04) { camera.fov += (demoFov - camera.fov) * K(0.22); camera.updateProjectionMatrix(); }
+    demoStreaks.visible = true; demoStreaks.material.opacity += ((demoFov > BF() + 1 ? 0.45 : 0) - demoStreaks.material.opacity) * K(0.1);
+    const cs = Math.round(focus); if (cs !== curStation) { curStation = cs; onStation(cs); yearEl.textContent = yearLabel(); }
+  } else {
+    // ease out of an interrupted cinematic flight instead of snapping roll/FOV in one frame
+    if (Math.abs(rollCur) > 0.0006) {
+      rollCur += (0 - rollCur) * K(0.12);
+      const fwd = curTarget.clone().sub(camera.position).normalize();
+      camera.up.copy(_up0).applyAxisAngle(fwd, rollCur);
+    } else { rollCur = 0; camera.up.set(0, 1, 0); }
+    if (Math.abs(camera.fov - BF()) > 0.05) { camera.fov += (BF() - camera.fov) * K(0.15); camera.updateProjectionMatrix(); }
+    if (demoStreaks.visible) { demoStreaks.material.opacity *= Math.pow(0.85, dt * 60); if (demoStreaks.material.opacity < 0.01) { demoStreaks.visible = false; demoStreaks.material.opacity = 0; } }
+    const i = Math.min(N - 2, Math.max(0, Math.floor(focus))), e = smooth(focus - i);
+    desiredTarget.lerpVectors(STATIONS[i].camTarget, STATIONS[i + 1].camTarget, e);
+    desiredPos.lerpVectors(STATIONS[i].camPos, STATIONS[i + 1].camPos, e);
+    const wb = PORT ? ((STATIONS[i].wide || 1) + ((STATIONS[i + 1].wide || 1) - (STATIONS[i].wide || 1)) * e) : 1;
+    const ff = fit * zoom * wb; if (Math.abs(ff - 1) > 0.001) desiredPos.sub(desiredTarget).multiplyScalar(ff).add(desiredTarget);
+    if (!MOBILE && !REDUCE) {
+      parX += (_ptr.x * 0.14 - parX) * K(0.06); parY += (-_ptr.y * 0.09 - parY) * K(0.06);
+      desiredPos.x += parX; desiredPos.y += parY;
+    }
+    if (PORT) desiredTarget.y -= 0.55;   // sit the world above the bottom controls on phones
+    camera.position.lerp(desiredPos, K(REDUCE ? 0.3 : 0.1)); curTarget.lerp(desiredTarget, K(REDUCE ? 0.3 : 0.1)); camera.lookAt(curTarget);
+    const cs = Math.round(focus); if (cs !== curStation) { curStation = cs; onStation(cs); yearEl.textContent = yearLabel(); }
+  }
+  if (earthIntro) { if (curStation !== 0 || performance.now() - earthIntroT0 > 5000) { earthIntro = false; if (curStation === 0) setTime(1); } else setTime(clamp((performance.now() - earthIntroT0 - 400) / 4200, 0, 1)); }
+  if (!REDUCE) {
+    const f60 = dt * 60;
+    globe.rotation.y += 0.0006 * f60; aboutSpin.rotation.y += 0.0012 * f60; finalSpin.rotation.y += 0.0022 * f60; moon.rotation.y += 0.0008 * f60; rankSpin.rotation.y += 0.0014 * f60;
+    regSpin.rotation.y += 0.0016 * f60; netSpin.rotation.y += 0.0011 * f60; dagSpin.rotation.y = Math.sin(nowT * 0.0003) * 0.18; updateNetPulse(f60);
+    toolsGroup.rotation.y = Math.sin(nowT * 0.00045) * 0.13;
+    covexe.group.position.y = COVP.y + Math.sin(nowT * 0.0006) * 0.06;   // a gentle float, so the platform panel feels alive without spinning away
+    if (covexe.group.visible && covexePulseData) {
+      const { pulse, pts, total, Z } = covexePulseData, u = (nowT / 2600) % 1, dd = u * total; let acc = 0;
+      for (let i = 1; i < pts.length; i++) { const seg = pts[i].distanceTo(pts[i - 1]); if (acc + seg >= dd) { pulse.position.lerpVectors(pts[i - 1], pts[i], (dd - acc) / seg); pulse.position.z = Z + .06; break; } acc += seg; }
+      pulse.material.opacity = .9 * Math.sin(u * Math.PI);
+    }
+    if (!down && !demoActive && spinTarget && (spinVelX || spinVelY)) {
+      spinTarget.rotation.y += spinVelY * f60;
+      spinTarget.rotation.x = clamp(spinTarget.rotation.x + spinVelX * f60, -1.2, 1.2);
+      const sd = Math.pow(0.92, f60); spinVelX *= sd; spinVelY *= sd;
+      if (Math.abs(spinVelX) < 1e-4 && Math.abs(spinVelY) < 1e-4) { spinVelX = 0; spinVelY = 0; }
+    }
+  }
+  for (const m of spikes) { if (!m.visible) continue; const u = m.userData; u.cur += (u.target - u.cur) * K(0.16); m.scale.y = u.cur; }
+  if (hotSpike && globePivot.visible) { const b = hotSpike.position, len = Math.hypot(b.x, b.y, b.z), ux = b.x / len, uy = b.y / len, uz = b.z / len, h = hotSpike.userData.cur; hotMarker.position.set(b.x + ux * (h + 0.02), b.y + uy * (h + 0.02), b.z + uz * (h + 0.02)); hotMarker.scale.setScalar(1 + 0.4 * Math.sin(performance.now() * 0.005)); hotLabel.position.set(b.x + ux * (h + 0.14), b.y + uy * (h + 0.14), b.z + uz * (h + 0.14)); }
+  for (const m of dietFoods) { const u = m.userData; u.cur += (u.target - u.cur) * K(0.16); m.scale.setScalar(u.cur); if (u.lab) u.lab.position.y = m.position.y + 0.32 * u.cur + 0.32; }
+  // fade the chrome while the camera is moving between worlds, restore when settled (speed in units/s, not units/frame)
+  const moved = camera.position.distanceTo(_prevCam); _prevCam.copy(camera.position);
+  if (moved / dt > 0.85) { _settleT = 0; if (!_navBusy) { _navBusy = true; document.body.classList.add('nav-busy'); } }
+  else if (_navBusy && (_settleT += dt) > 0.27) { _navBusy = false; document.body.classList.remove('nav-busy'); }
+  render();
+}
+let _navBusy = false, _settleT = 0, _lastT = performance.now(); const _prevCam = new THREE.Vector3(), _v3s = new THREE.Vector3();
+animate();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (rafId) { cancelAnimationFrame(rafId); rafId = 0; } }
+  else if (!rafId) { _lastT = performance.now(); animate(); }
+});
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.fov = BF(); camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+window.__dbg = { THREE, scene, camera, STATIONS };

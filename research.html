@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Research · AB</title>
+<meta name="description" content="Research in obesity, diet and cancer epidemiology: published papers with DOIs, studies in progress and field research in Hargeisa.">
+<meta name="theme-color" content="#0D0D0C">
+<meta name="color-scheme" content="dark">
+<meta property="og:title" content="Research · AB">
+<meta property="og:description" content="Obesity, diet and cancer epidemiology. Published papers, studies in progress and field research.">
+<meta property="og:image" content="https://bookhaali.github.io/portfolio/assets/og.jpg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230D0D0C'/%3E%3Ccircle cx='32' cy='36' r='13' fill='none' stroke='%238DB0E4' stroke-width='3'/%3E%3Cline x1='32' y1='23' x2='32' y2='10' stroke='%23E8743B' stroke-width='4' stroke-linecap='round'/%3E%3Cline x1='42' y1='28' x2='49' y2='19' stroke='%238DB0E4' stroke-width='3' stroke-linecap='round'/%3E%3Cline x1='22' y1='28' x2='16' y2='21' stroke='%235FC9C0' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<script src="assets/theme.js"></script>
+<script>
+  // paint the right page colour on the first frame; the 3D room takes over the same values once it loads
+  (function () { var r = document.documentElement, dark = r.getAttribute('data-theme') !== 'light', bg = dark ? '#0D0D0C' : '#F6ECE3';
+    r.setAttribute('data-night', dark ? '1' : '0'); r.style.setProperty('--bg', bg); r.style.setProperty('--bgc', bg); r.style.background = bg; })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- fonts load without holding up the first paint, so arriving through the warp never waits on them -->
+<link id="fontcss" rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"></noscript>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{--bg:#0D0D0C;--ink:#17181C;--muted:#6B6C72;--line:rgba(23,24,28,.1);--acc:#2F5BEA;--card:rgba(255,255,255,.82);--chip:rgba(255,255,255,.55);--f:'Instrument Sans',system-ui,sans-serif;--m:'JetBrains Mono',monospace}
+  html[data-night="1"]{--ink:#ECEBE4;--muted:#9C9B91;--line:rgba(236,235,228,.14);--acc:#8DB0E4;--card:rgba(20,22,28,.86);--chip:rgba(20,22,28,.6)}
+  /* names the shared scripts (theme toggle, mobile menu) read */
+  :root{--text:var(--ink);--border:var(--line);--accent:var(--acc)}
+  body,.panel,.chips button{transition:color .6s,background .6s,border-color .6s}
+  html,body{height:100%;overflow:hidden;background:var(--bg)}
+  @view-transition{navigation:auto}
+  /* the page's own background, seen around the room and through its window: by day the light page
+     with the stars as soft specks, by night the Journey's dark space with its nebulae */
+  .sky{position:fixed;inset:0;z-index:0;pointer-events:none}
+  .sky::before{content:'';position:absolute;inset:0;opacity:0;transition:opacity .9s ease;
+    background:radial-gradient(60vmax 45vmax at 12% 18%,rgba(46,92,158,.28),transparent 70%),radial-gradient(50vmax 40vmax at 88% 80%,rgba(122,74,56,.2),transparent 70%),radial-gradient(45vmax 35vmax at 80% 12%,rgba(74,62,122,.22),transparent 70%),#0D0D0C}
+  .sky canvas{position:absolute;inset:0}
+  html[data-night="1"] .sky::before{opacity:1}
+  body{color:var(--ink);font-family:var(--f);-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;display:block}
+  body>canvas{z-index:1}
+  header.site{position:fixed;left:32px;right:32px;top:24px;display:flex;justify-content:space-between;align-items:center;z-index:5;pointer-events:none}
+  header.site>*{pointer-events:auto}
+  .brand{text-decoration:none;color:var(--ink)}
+  .brand .name{font-size:16px;font-weight:600;letter-spacing:-.01em}
+  .brand .role{font-size:13px;color:var(--muted);margin-top:2px}
+  nav.top{display:flex;gap:6px;align-items:center}
+  nav.top a{font-size:14px;text-decoration:none;color:var(--muted);padding:8px 12px;border-radius:99px;transition:color .2s,background .2s}
+  nav.top a:hover,nav.top a.on{color:var(--ink)}
+  nav.top a.primary{background:var(--acc);color:#FFF8F0;font-weight:600;padding:8px 16px}
+  html[data-night="1"] nav.top a.primary{color:#0D0D0C}
+  nav.top .theme-toggle{margin:0 2px;background:var(--chip);backdrop-filter:blur(10px)}
+  /* Hobby: the one playful button in the menu, as on every page */
+  a.fun{position:relative;display:inline-flex!important;align-items:center;gap:7px;padding:7px 15px 7px 11px!important;border:1.5px solid transparent;color:#8A4B2E!important;font-weight:700;
+    background:linear-gradient(#FFF8F0,#FFF8F0) padding-box,linear-gradient(110deg,#E8C9A0,#D98A6E,#B08DE4,#8DB0E4,#E8C9A0) border-box;background-size:100% 100%,300% 100%;animation:funBorder 7s linear infinite;transition:transform .35s cubic-bezier(.34,1.56,.64,1),box-shadow .35s}
+  html[data-night="1"] a.fun{color:#F6DDB4!important;background:linear-gradient(#1A130E,#1A130E) padding-box,linear-gradient(110deg,#E8C9A0,#D98A6E,#B08DE4,#8DB0E4,#E8C9A0) border-box;background-size:100% 100%,300% 100%}
+  a.fun svg{width:16px;height:16px;flex:none;overflow:visible;transition:transform .45s cubic-bezier(.34,1.56,.64,1)}
+  a.fun .pg{transform-box:fill-box;transform-origin:0% 50%;transition:transform .5s cubic-bezier(.65,0,.35,1)}
+  a.fun::after{content:'\2726';position:absolute;top:-7px;right:-4px;font-size:10px;color:#E0A23A;opacity:0;transform:scale(.4) rotate(-30deg);transition:opacity .3s,transform .45s cubic-bezier(.34,1.56,.64,1);pointer-events:none}
+  a.fun:hover,a.fun:focus-visible{transform:translateY(-2px) rotate(-2deg);box-shadow:0 8px 22px rgba(217,138,110,.35)}
+  a.fun:hover svg,a.fun:focus-visible svg{transform:rotate(-10deg) scale(1.15)}
+  a.fun:hover .pg,a.fun:focus-visible .pg{transform:scaleX(-1)}
+  a.fun:hover::after,a.fun:focus-visible::after{opacity:1;transform:scale(1) rotate(0)}
+  @keyframes funBorder{to{background-position:0 0,300% 0}}
+  /* name tags: show what can be clicked, on desktop and on touch screens */
+  .hints{position:fixed;inset:0;z-index:4;pointer-events:none;transition:opacity .4s ease}
+  html.pon .hints{opacity:0}html.pon .hints *{pointer-events:none!important}
+  .hint{position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;will-change:transform;margin:0;padding:0;border:0;background:none;font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
+  .hint.tag{padding:6px 11px;border-radius:99px;font:500 12.5px var(--f);white-space:nowrap;color:var(--ink);background:var(--card);border:1px solid var(--line);
+    transform:translate(-50%,-100%);transition:background .2s,color .2s,border-color .2s,box-shadow .2s}
+  .hint.tag::after{content:'';position:absolute;left:50%;top:100%;width:1px;height:10px;background:var(--line)}
+  .hint.tag.on{background:var(--ink);color:var(--bgc,#fff);border-color:var(--ink);box-shadow:0 6px 18px rgba(0,0,0,.25)}
+  html[data-night="1"] .hint.tag.on{color:#111}
+  .chips{display:none!important}   /* the name tags replace the row of chips */
+  @media(max-width:760px){.hint.tag{font-size:11px;padding:4px 8px}.hint.tag::after{height:7px}}
+  .tip{display:none!important}   /* the tag itself lights up, so no floating label */
+  .chips{position:fixed;left:32px;bottom:30px;z-index:5;display:flex;gap:6px;flex-wrap:wrap}
+  .chips button{font-family:var(--f);font-size:13px;font-weight:500;border:1px solid var(--line);background:var(--chip);backdrop-filter:blur(10px);color:var(--ink);padding:9px 14px;border-radius:99px;cursor:pointer;transition:background .2s,border-color .2s,color .2s}
+  .chips button:hover{border-color:var(--ink)}
+  .chips button[aria-pressed="true"]{background:var(--ink);color:var(--bgc,#fff);border-color:var(--ink)}
+  html[data-night="1"] .chips button[aria-pressed="true"]{color:#111}
+  /* a phone on its side: little height, so the intro keeps only its heading */
+  .hl{animation:hl 1.6s ease}@keyframes hl{0%,40%{background:rgba(47,91,234,.1)}100%{background:transparent}}
+  .tip{position:fixed;z-index:6;pointer-events:none;font-family:var(--m);font-size:12px;background:var(--ink);color:var(--bgc,#fff);padding:6px 9px;border-radius:6px;opacity:0;transform:translate(14px,-50%);transition:opacity .15s}
+  .panel{position:fixed;right:24px;top:84px;bottom:auto;max-height:calc(100vh - 108px);max-height:calc(100dvh - 108px);width:min(420px,calc(100vw - 48px));z-index:7;background:var(--card);backdrop-filter:blur(18px) saturate(1.2);border:1px solid var(--line);border-radius:20px;box-shadow:0 30px 60px rgba(23,24,28,.12);padding:26px;overflow:auto;transform:translateX(calc(100% + 40px));transition:transform .6s cubic-bezier(.16,1,.3,1)}
+  .panel.on{transform:none}
+  .pnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+  .pnav button{font-family:var(--m);font-size:12px;color:var(--ink);background:var(--chip);border:1px solid var(--line);border-radius:99px;padding:7px 13px;cursor:pointer;transition:border-color .2s,background .2s}
+  .pnav button:hover{border-color:var(--ink)}
+  .pnav span{font-family:var(--m);font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .panel .k{font-family:var(--m);font-size:12px;color:var(--acc);letter-spacing:.02em}
+  .panel h2{font-size:26px;font-weight:600;letter-spacing:-.03em;line-height:1.1;margin:8px 0 6px}
+  .panel .sub{font-size:14px;color:var(--muted);line-height:1.5}
+  .panel .x{position:absolute;right:16px;top:16px;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--chip);color:var(--ink);cursor:pointer;font-size:16px}
+  .item{padding:16px 0;border-top:1px solid var(--line)}
+  .item:first-of-type{margin-top:18px}
+  .item .t{font-size:15px;font-weight:500;line-height:1.4}
+  .item .m{font-size:13px;color:var(--muted);line-height:1.5;margin-top:5px}
+  .item .m b{color:var(--ink);font-weight:600}
+  .item a{display:inline-block;margin-top:8px;margin-right:12px;font-family:var(--m);font-size:12px;color:var(--acc);text-decoration:none}
+  .item a:hover{text-decoration:underline}
+  .tag{display:inline-block;font-family:var(--m);font-size:11px;padding:2px 7px;border-radius:5px;background:rgba(47,91,234,.1);color:var(--acc);margin-left:6px;vertical-align:2px}
+  .go{display:inline-block;margin-top:14px;font-size:14px;font-weight:600;text-decoration:none;color:var(--bgc,#fff);background:var(--ink);padding:11px 16px;border-radius:99px}
+  html.nogl,html.nogl body{overflow:auto;height:auto}.nogl .chips,.nogl #panel{display:none}
+  .list{position:relative;z-index:2;max-width:760px;margin:0 auto;padding:110px 24px 80px}
+  .list h1{font-size:44px;font-weight:600;letter-spacing:-.035em}.list h2{font-size:22px;font-weight:600;letter-spacing:-.02em;margin-top:44px}
+  .list .sub{font-size:15px;color:var(--muted);margin-top:8px}
+  /* words for the kind of pointer: 'Click' with a mouse, 'Tap' on a touch screen */
+  .on-touch{display:none}
+  @media (hover:none){.on-touch{display:inline}.on-mouse{display:none}}
+  .loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--m);font-size:13px;color:var(--muted);z-index:1}
+  @media(max-width:760px){header.site{left:16px;right:16px;top:14px}.brand .role{display:none}.chips{left:12px;right:12px;bottom:16px}.panel{top:auto;bottom:12px;max-height:62vh;height:auto;right:12px;left:12px;width:auto;transform:translateY(calc(100% + 40px))}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div class="loading" id="loading">setting up the lab…</div>
+<header class="site">
+  <a class="brand" href="index.html"><div class="name">AB</div><div class="role">Doctoral researcher &middot; Taipei</div></a>
+  <nav class="top">
+    <a href="index.html" class="home">Journey</a>
+    <a href="research.html" class="on" aria-current="page">Research</a>
+    <a href="reading.html" class="fun"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10 5 7 4.6 3.5 5v13c3.5-.4 6.5 0 8.5 1.5"/><path class="pg" d="M12 6.5c2-1.5 5-1.9 8.5-1.5v13c-3.5-.4-6.5 0-8.5 1.5z"/><path d="M12 6.5V19.5"/></svg><span>Hobby</span></a>
+    <a href="index.html#hire" class="primary">Contact / collab</a>
+  </nav>
+</header>
+<div class="chips" id="chips" role="group" aria-label="Parts of the lab"></div>
+
+<div class="sky" aria-hidden="true"><canvas id="stars"></canvas></div>
+<div class="tip" id="tip"></div>
+<div class="hints" id="hints" role="group" aria-label="Parts of the lab"></div>
+
+<aside class="panel" id="panel" aria-live="polite"><button class="x" id="px" aria-label="Close">×</button><div id="pc"></div></aside>
+<script src="data/atlas.js"></script>
+<script src="data/centroids.js"></script>
+<script src="data/research.js"></script>
+<script src="assets/lab/botavatars.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { createGhost } from './assets/lab/ghostsprite.js';
+
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// without WebGL the room cannot be drawn, so the same content is shown as a plain page
+function listView() {
+  const root = document.documentElement; root.classList.add('nogl');
+  const tone = m => { root.dataset.night = m === 'dark' ? '1' : '0'; const bg = m === 'dark' ? '#0D0D0C' : '#F6ECE3'; root.style.background = bg; root.style.setProperty('--bg', bg); root.style.setProperty('--bgc', bg); };
+  tone(window.SiteTheme ? SiteTheme.get() : 'dark'); if (window.SiteTheme) SiteTheme.onChange(tone);
+  const d = window.RS, doiA = x => '<a href="' + d.doiUrl(x) + '" target="_blank" rel="noopener">doi:' + x + '</a>';
+  const main = document.createElement('main'); main.className = 'list';
+  main.innerHTML = '<h1>Research</h1><p class="sub">Obesity, diet and cancer epidemiology.</p>'
+    + '<h2>Published papers</h2>' + d.papers.map(p => '<div class="item"><div class="t">' + p.title + (p.first ? '<span class="tag">first author</span>' : '') + '</div><div class="m">' + d.authorHTML(p) + '. <i>' + p.journal + '</i> ' + p.where + '.</div>' + doiA(p.doi) + (p.extra ? '<a href="' + p.extra.href + '">' + p.extra.label + ' →</a>' : '') + '</div>').join('')
+    + '<h2>Working on</h2><p class="sub">Results stay private until each study is published.</p>' + d.studies.map(x => '<div class="item"><div class="t">' + x.title + '<span class="tag">' + x.status.toLowerCase() + '</span></div><div class="m">' + x.about + ' ' + x.method + '.</div></div>').join('')
+    + '<h2>Fieldwork, Hargeisa</h2><p class="sub">Paid field researcher on two school oral-health studies. Not an author on either.</p>' + d.field.map(f => '<div class="item"><div class="t">' + f.title + '</div><div class="m"><i>' + f.journal + '</i> ' + f.where + '.</div>' + doiA(f.doi) + '</div>').join('')
+    + '<h2>Covexe and the stack</h2><p class="sub">' + d.covexe.about + '</p><div class="item"><a href="https://covexe.com" target="_blank" rel="noopener">covexe.com ↗</a><div class="m">' + d.methods.join(' · ') + '</div></div>';
+  document.body.appendChild(main);
+  const l = document.getElementById('loading'); if (l) l.remove();
+}
+const QS = new URLSearchParams(location.search);
+const FONT = 'Instrument Sans';
+// the labels drawn into the room need the real font: wait for its stylesheet, then the font files
+await new Promise(r => { const l = document.getElementById('fontcss'); if (!l || l.rel === 'stylesheet') return r(); l.addEventListener('load', () => setTimeout(r, 0)); l.addEventListener('error', r); setTimeout(r, 2500); });
+await Promise.all([document.fonts.load('600 40px "' + FONT + '"'), document.fonts.load('500 24px "JetBrains Mono"')]).catch(() => {});
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
+catch (e) { listView(); throw e; } renderer.setClearColor(0x000000, 0);
+const PHONE = Math.min(innerWidth, innerHeight) < 760;
+renderer.setPixelRatio(Math.min(PHONE ? 1.75 : 2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(); const BG = new THREE.Color(0xECEAE6);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
+
+// camera: isometric, a little parallax with the pointer
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 100);
+const SHIFT = new THREE.Vector3(-.8, 0, .8), CAM0 = new THREE.Vector3(10, 8.6, 10).add(SHIFT), LOOK = new THREE.Vector3(0, 1.1, 0).add(SHIFT);
+function fit() { const a = innerWidth / innerHeight, h = Math.max(innerWidth < 760 ? 11.4 : 9.8, 13.2 / a, innerHeight < 500 ? 11.0 : 0); cam.left = -h * a / 2; cam.right = h * a / 2; cam.top = h / 2; cam.bottom = -h / 2; cam.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); }
+fit(); addEventListener('resize', fit);
+cam.position.copy(CAM0); cam.lookAt(LOOK);
+// camera focus: glides and zooms to whatever was clicked, and frames it beside the panel
+// where the camera rests: the room centred on screen
+const LOOK_CENTRE = new THREE.Vector3(-.15, 1.45, -.15), HOME = () => LOOK_CENTRE;
+const OFF0 = CAM0.clone().sub(LOOK), FOCUS = { look: HOME().clone(), zoom: 1 }, VIEW = { look: HOME().clone(), zoom: 1, off: 0 };
+addEventListener('resize', () => { if (!panel.classList.contains('on')) FOCUS.look.copy(HOME()); });
+const ZOOM = { papers: 1.95, progress: 1.9, data: 2.05, field: 2.15, tools: 2.35 };
+const AIM = { papers: [-1.9, 1.55, -3.0], progress: [-3.9, 2.0, .5], data: [1.9, 1.3, -2.6], field: [-.1, 2.45, -3.9], tools: [2.6, 1.0, .9] };
+const _r = new THREE.Vector3(), _u = new THREE.Vector3(), _t = new THREE.Vector3();
+
+// light
+const hemi = new THREE.HemisphereLight(0xffffff, 0xd8d2c8, .7); scene.add(hemi);
+let LAMP = null, BULB = null; const DOTS = [];
+const sun = new THREE.DirectionalLight(0xfff4e6, 2.2); sun.position.set(6, 10, 4); sun.castShadow = true;
+sun.shadow.mapSize.set(PHONE ? 1024 : 2048, PHONE ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7 }); sun.shadow.radius = 4; sun.shadow.bias = -.0005; scene.add(sun);
+
+// materials: soft clay, one blue accent
+const clay = c => new THREE.MeshStandardMaterial({ color: c, roughness: .85 });
+const M = { floor: clay(0xE4E0D9), wall: clay(0xF2F0EC), wood: clay(0xC9B79C), dark: clay(0x2A2C33), acc: clay(0x2F5BEA), white: clay(0xFAFAF8), rug: clay(0xDCE3F1), metal: clay(0xBFC3CC) };
+const box = (w, h, d, m, r = .06) => { const o = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 4, r), m); o.castShadow = o.receiveShadow = true; return o; };
+const cyl = (rt, rb, h, m, n = 32) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, n), m); o.castShadow = o.receiveShadow = true; return o; };
+const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+
+// room
+const room = new THREE.Group(); scene.add(room);
+const floor = box(8, .3, 8, M.floor, .12); floor.position.y = -.15; room.add(floor);
+const wallL = box(.3, 4.2, 8, M.wall, .1); wallL.position.set(-4.15, 1.95, 0); room.add(wallL);
+const wallB = box(8.3, 4.2, .3, M.wall, .1); wallB.position.set(-.15, 1.95, -4.15); room.add(wallB);
+const rug = cyl(1.7, 1.7, .03, M.rug, 64); rug.position.set(.4, .02, .6); rug.castShadow = false; room.add(rug);
+
+const stations = {};
+function station(id, group, stand, look) { group.userData.station = id; group.traverse(o => { o.userData.station = id; }); room.add(group); stations[id] = { group, stand: new THREE.Vector3(...stand), look: new THREE.Vector3(...look) }; }
+
+const wrap = (x, text, maxW, lh, x0, y0) => { let line = '', y = y0; text.split(' ').forEach(wd => { const t = line ? line + ' ' + wd : wd; if (x.measureText(t).width > maxW && line) { x.fillText(line, x0, y); y += lh; line = wd; } else line = t; }); x.fillText(line, x0, y); return y; };
+const hex = n => '#' + n.toString(16).padStart(6, '0');
+const plane = (w, h, tex, basic) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), basic ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshStandardMaterial({ map: tex, roughness: .85 })); m.receiveShadow = true; return m; };
+const JC = { oby: 0x3F7C9C, puh: 0xC0663F, bct: 0x8C3A50, eca: 0x3E8A82 };
+const JNAME = { oby: 'Obesity', puh: 'Public Health', bct: 'Blood Cell Therapy', eca: 'ecancermedicalscience' };
+// a journal cover: colour, masthead, year, the paper's short title
+const coverTex = pp => canvasTex(540, 750, (x, w, h) => { x.fillStyle = hex(JC[pp.id]); x.fillRect(0, 0, w, h); x.fillStyle = 'rgba(255,255,255,.14)'; x.fillRect(0, 177, w, 4); x.fillStyle = '#fff'; x.font = '700 ' + (JNAME[pp.id].length > 14 ? 45 : 69) + 'px ' + FONT + ', sans-serif'; x.fillText(JNAME[pp.id], 36, 105); x.font = '400 30px JetBrains Mono, monospace'; x.fillText(pp.year + ' · ' + pp.where.split('(')[0].replace(/^\d{4};/, 'vol ').replace(/:.*/, ''), 36, 156); x.font = '600 45px ' + FONT + ', sans-serif'; wrap(x, pp.short, 450, 57, 36, 285); x.font = '400 28px JetBrains Mono, monospace'; x.globalAlpha = .8; x.fillText(pp.first ? 'Ali AM et al.' : pp.authors[0] + ' et al.', 36, 699); });
+// 1. desk with the published papers
+const PAPER_MESHES = [], NOTE_MESHES = [];
+let FIELD_CLIP = null, FIELD_PC = null, FIELD_PCB = null, LAP_DRAW = null, LAP_MAT = null, lapStep = 3, lapTimer = 0;
+{ const g = new THREE.Group(); g.position.set(-1.9, 0, -3.05);
+  const top = box(2.6, .12, 1.15, M.wood, .04); top.position.y = 1.02; g.add(top);
+  [[-1.2, -.48], [1.2, -.48], [-1.2, .48], [1.2, .48]].forEach(([x, z]) => { const l = cyl(.045, .045, 1, M.dark, 12); l.position.set(x, .5, z); g.add(l); });
+  // a jointed desk lamp: weighted base, two arms, a dome shade aimed at the papers, and a real spotlight
+  { const L = new THREE.Group(); g.add(L);
+    const limb = (a, b, r) => { const d = new THREE.Vector3().subVectors(b, a), m = cyl(r, r, d.length(), M.dark, 12); m.position.copy(a).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return m; };
+    const joint = (p, r = .032) => { const j = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), M.dark); j.position.copy(p); j.castShadow = true; return j; };
+    const B0 = new THREE.Vector3(1.0, 1.1, -.32), J = new THREE.Vector3(1.1, 1.66, -.44), H = new THREE.Vector3(.72, 1.86, -.12), T = new THREE.Vector3(.1, 1.08, .12);
+    const base = cyl(.15, .17, .045, M.dark, 32); base.position.set(B0.x, 1.1, B0.z); L.add(base);
+    L.add(limb(B0, J, .018), limb(J, H, .018), joint(B0, .035), joint(J), joint(H, .028));
+    const dir = new THREE.Vector3().subVectors(T, H).normalize();
+    const head = new THREE.Group(); head.position.copy(H).addScaledVector(dir, .07); head.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir); L.add(head);
+    const shade = new THREE.Mesh(new THREE.SphereGeometry(.15, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), M.acc); shade.material.side = THREE.DoubleSide; shade.castShadow = true; head.add(shade);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(.15, .008, 8, 48), M.dark); rim.rotation.x = Math.PI / 2; head.add(rim);
+    BULB = new THREE.MeshStandardMaterial({ color: 0xFFF3DC, emissive: 0xFFD9A0, emissiveIntensity: 1.2 });
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(.055, 16, 12), BULB); bulb.position.y = .03; head.add(bulb);
+    const spot = new THREE.SpotLight(0xFFD9A8, 4, 4.5, .62, .85, 1.6); spot.position.copy(H).addScaledVector(dir, .1); spot.target.position.copy(T); spot.castShadow = true; spot.shadow.mapSize.set(512, 512); spot.shadow.bias = -.002;
+    L.add(spot, spot.target); LAMP = spot; }
+
+  // A: the journals in a stack, a loose page beside them
+  const A = new THREE.Group();
+  RS.papers.forEach((pp, i) => { const j = box(.62, .07, .86, clay(JC[pp.id]), .015); j.position.set(-.55 + (i % 2) * .05, 1.12 + i * .075, .05 + (i % 2 ? .04 : -.03)); j.rotation.y = (i % 2 ? .12 : -.08); j.userData.paper = pp.id; j.userData.baseY = j.position.y; j.userData.baseRot = j.rotation.y; A.add(j); PAPER_MESHES.push(j);
+    const c = plane(.56, .8, coverTex(pp)); c.rotation.x = -Math.PI / 2; c.position.y = .036; c.userData.paper = pp.id; j.add(c); });
+  const paper = box(.5, .01, .68, M.white, .005); paper.position.set(.45, 1.09, .08); paper.rotation.y = -.2; A.add(paper);
+
+  g.add(A);
+  station('papers', g, [-2.7, 0, -1.7], [-1.9, 1.2, -3.0]); }
+
+// 2. whiteboard of studies in progress
+{ const g = new THREE.Group(); g.position.set(-3.96, 2.15, .5);
+  const board = box(.06, 1.55, 2.5, M.white, .03); g.add(board);
+  const frame = box(.04, 1.65, 2.6, M.dark, .03); frame.position.x = -.02; g.add(frame);
+  const notes = [0xF6D365, 0xF9B4AB, 0xA8D5E2, 0xF6D365, 0xC8E6A0];
+  RS.studies.forEach((s, i) => {
+    const tex = canvasTex(512, 512, (x, w, h) => { x.fillStyle = '#' + notes[i].toString(16).padStart(6, '0'); x.fillRect(0, 0, w, h); x.fillStyle = '#2A2C33'; x.font = '700 58px ' + FONT + ', sans-serif'; x.fillText('#' + String(i + 1).padStart(2, '0'), 40, 92); x.font = '500 44px ' + FONT + ', sans-serif'; wrap(x, s.title, 428, 54, 40, 174); x.font = '400 34px JetBrains Mono, monospace'; x.fillStyle = '#3C3E46'; x.fillText(s.status.toLowerCase(), 40, 464); });
+    const n = new THREE.Mesh(new THREE.PlaneGeometry(.52, .52), new THREE.MeshStandardMaterial({ map: tex, roughness: .9 }));
+    n.rotation.y = Math.PI / 2; n.position.set(.04, (i < 3 ? .32 : -.33), -.82 + (i % 3) * .62 + (i >= 3 ? .3 : 0)); n.rotation.x = (i % 2 ? .04 : -.05); n.userData.baseX = n.position.x; g.add(n); NOTE_MESHES.push(n);
+  });
+  station('progress', g, [-3.0, 0, 2.3], [-3.9, 2.0, .5]); }
+
+// 3. data globe: one dot per country, coloured by adult obesity in 2022
+{ const g = new THREE.Group(); g.position.set(1.9, 0, -2.6);
+  const ped = cyl(.35, .45, .9, M.dark, 32); ped.position.y = .45; g.add(ped);
+  const globe = new THREE.Group(); globe.position.y = 1.55; g.add(globe);
+  M.globe = new THREE.MeshPhysicalMaterial({ color: 0xF4F3F0, roughness: .4, clearcoat: .6 }); const sph = new THREE.Mesh(new THREE.SphereGeometry(.55, 48, 32), M.globe); sph.castShadow = true; globe.add(sph);
+  const ringM = new THREE.Mesh(new THREE.TorusGeometry(.66, .015, 8, 80), M.dark); ringM.rotation.x = Math.PI / 2 + .4; globe.add(ringM);
+  const dots = new THREE.Group(); globe.add(dots);
+  const C = ATLAS_DATA.countries, iso = Object.keys(C).filter(k => C[k].adult && ISO_CENTROIDS[k]);
+  const vals = iso.map(k => C[k].adult.series[32]).sort((a, b) => a - b);
+  const q = v => vals.findIndex(x => x >= v) / vals.length;
+  const ramp = [new THREE.Color(0xC9D3E8), new THREE.Color(0x7C97E0), new THREE.Color(0x2F5BEA), new THREE.Color(0xE0574F)];
+  const dg = new THREE.SphereGeometry(.022, 8, 6);
+  iso.forEach(k => { const [lon, lat] = ISO_CENTROIDS[k], ph = (90 - lat) * Math.PI / 180, th = (lon + 180) * Math.PI / 180; const v = q(C[k].adult.series[32]); const c = ramp[Math.min(3, Math.floor(v * 4))]; const d = new THREE.Mesh(dg, new THREE.MeshStandardMaterial({ color: c, roughness: .5, emissive: c, emissiveIntensity: 0 })); DOTS.push(d.material); d.position.setFromSphericalCoords(.56, ph, th); dots.add(d); });
+  globe.userData.spin = true; g.userData.globe = globe;
+  station('data', g, [1.35, 0, -1.65], [1.9, 1.5, -2.6]); }
+
+// 4. fieldwork on the back wall: the two school oral-health studies in Hargeisa
+const FW = [
+  { f: RS.field[1], short: 'Dental caries at age 12', note: 'School survey · 2022', col: 0x5A6FB0 },
+  { f: RS.field[0], short: 'Caries and quality of life', note: 'School children', col: 0x2E7D8C }
+];
+const hargeisa = (x, w, h, title) => { const gr = x.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#F3D9B1'); gr.addColorStop(1, '#E6A86E'); x.fillStyle = gr; x.fillRect(0, 0, w, h); x.fillStyle = '#F7E9CF'; x.beginPath(); x.arc(w * .73, h * .36, h * .14, 0, 7); x.fill(); x.fillStyle = '#B9774A'; x.beginPath(); x.moveTo(0, h * .72); x.quadraticCurveTo(w * .31, h * .5, w * .56, h * .69); x.quadraticCurveTo(w * .78, h * .57, w, h * .67); x.lineTo(w, h); x.lineTo(0, h); x.fill();
+  // a row of low houses and a school with a flag
+  x.fillStyle = '#8E5634'; [[.08, .1], [.2, .08], [.62, .09], [.76, .11]].forEach(([px, hh]) => x.fillRect(w * px, h * (.78 - hh), w * .09, h * hh + h * .02)); x.fillRect(w * .34, h * .62, w * .2, h * .18); x.fillRect(w * .44, h * .44, 3, h * .18); x.fillStyle = '#3E8A82'; x.fillRect(w * .44 + 3, h * .44, w * .06, h * .05);
+  if (title) { x.fillStyle = '#2A2C33'; x.font = '700 ' + Math.round(h * .17) + 'px ' + FONT + ', sans-serif'; x.fillText('Hargeisa', w * .055, h * .22); x.font = '400 ' + Math.round(h * .062) + 'px JetBrains Mono, monospace'; x.fillText('9°33′N 44°04′E · fieldwork', w * .06, h * .32); } };
+{ const g = new THREE.Group(); g.position.set(-.1, 2.5, -3.98);
+
+  // C: a wall shelf with the field kit: clipboard and survey form, a tooth model, a binder per study, a postcard
+  const C = new THREE.Group();
+  const sh = box(2.0, .06, .36, M.wood, .02); sh.position.set(0, -.35, .19); C.add(sh);
+  [-.75, .75].forEach(x => { const br = box(.05, .2, .3, M.dark, .01); br.position.set(x, -.46, .17); C.add(br); });
+  const clip = box(.5, .68, .025, M.wood, .01); clip.position.set(-.62, .02, .2); clip.rotation.x = -.16; clip.userData.baseY = .02; FIELD_CLIP = clip; C.add(clip);
+  const form = plane(.44, .58, canvasTex(352, 464, (x, w, h) => { x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, w, h); x.fillStyle = '#1E2230'; x.font = '700 26px ' + FONT + ', sans-serif'; x.fillText('Oral health survey', 20, 44); x.font = '400 16px JetBrains Mono, monospace'; x.fillStyle = '#6B6C72'; x.fillText('Hargeisa · school visit', 20, 72); x.strokeStyle = '#C9CCD3'; x.lineWidth = 2; ['School', 'Age', 'Sex', 'Teeth examined', 'Caries', 'Quality of life'].forEach((l, i) => { const y = 120 + i * 52; x.fillStyle = '#2A2C33'; x.font = '500 19px ' + FONT + ', sans-serif'; x.fillText(l, 20, y); x.beginPath(); x.moveTo(170, y + 4); x.lineTo(330, y + 4); x.stroke(); x.strokeRect(300, y - 20, 22, 22); if (i < 4) { x.strokeStyle = '#2F5BEA'; x.beginPath(); x.moveTo(304, y - 9); x.lineTo(310, y - 2); x.lineTo(320, y - 16); x.stroke(); x.strokeStyle = '#C9CCD3'; } }); }));
+  form.position.set(0, -.02, .016); clip.add(form);
+  const clamp = box(.2, .06, .04, M.metal, .01); clamp.position.set(0, .32, .02); clip.add(clamp);
+  // tooth model: crown and two roots
+  const tooth = new THREE.Group(); tooth.position.set(.05, -.06, .2);
+  const crown = new THREE.Mesh(new THREE.SphereGeometry(.13, 24, 16), M.white); crown.scale.set(1, .75, .9); crown.position.y = .16; crown.castShadow = true; tooth.add(crown);
+  [-1, 1].forEach(sd => { const rt = new THREE.Mesh(new THREE.ConeGeometry(.055, .2, 16), M.white); rt.rotation.z = Math.PI + sd * .2; rt.position.set(sd * .055, .02, 0); rt.castShadow = true; tooth.add(rt); });
+  const stand = cyl(.12, .14, .04, M.dark, 24); stand.position.y = -.08; tooth.add(stand); C.add(tooth);
+  FW.forEach((st, i) => { const b = box(.12, .55, .3, clay(st.col), .015); b.position.set(.38 + i * .14, -.04, .2); C.add(b);
+    const lab = plane(.1, .5, canvasTex(60, 300, (x, w, h) => { x.fillStyle = '#FFFDF8'; x.fillRect(4, 10, w - 8, h - 20); x.save(); x.translate(w / 2 + 7, h - 22); x.rotate(-Math.PI / 2); x.fillStyle = '#1E2230'; x.font = '600 20px ' + FONT + ', sans-serif'; x.fillText((i ? 'IDJ ' : 'CDOE ') + st.f.year, 0, 0); x.restore(); })); lab.position.z = .151; b.add(lab); });
+  const pc2 = plane(.6, .4, canvasTex(480, 320, (x, w, h) => hargeisa(x, w, h, true))); pc2.position.set(.62, .32, .012); pc2.rotation.z = -.04; pc2.userData.baseZ = .012; FIELD_PC = pc2; C.add(pc2);
+  const pcb = box(.66, .46, .01, M.white, .004); pcb.position.set(.62, .32, .004); pcb.rotation.z = -.04; pcb.userData.baseZ = .004; FIELD_PCB = pcb; C.add(pcb);
+
+  g.add(C);
+  station('field', g, [.5, 0, -2.85], [-.1, 2.5, -3.9]); }
+
+// a window on the back wall: an opening onto the starfield behind the page
+// the pane writes nothing (alpha 0), so the page's own background and moving stars show through it
+const holeMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor });
+let pane = null;
+{ const g = new THREE.Group(); g.position.set(2.45, 2.55, -3.98);
+  pane = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.15), holeMat); pane.renderOrder = 2; g.add(pane);
+  const fr = box(1.66, 1.3, .06, M.white, .02); fr.position.z = -.04; g.add(fr);
+  const m1 = box(.05, 1.15, .05, M.white, .01); m1.position.z = .02; g.add(m1); const m2 = box(1.5, .05, .05, M.white, .01); m2.position.z = .02; g.add(m2);
+  const sill = box(1.8, .06, .22, M.white, .02); sill.position.set(0, -.66, .08); g.add(sill);
+  room.add(g); }
+
+// 5. side table with a laptop running Covexe
+{ const g = new THREE.Group(); g.position.set(2.7, 0, .9);
+  const t = cyl(.6, .6, .07, M.wood, 48); t.position.y = .78; g.add(t); const leg = cyl(.06, .08, .78, M.dark, 16); leg.position.y = .39; g.add(leg);
+  const base = box(.7, .035, .48, M.metal, .02); base.position.set(0, .83, .05); g.add(base);
+  const lapC = document.createElement('canvas'); lapC.width = 960; lapC.height = 630;
+  const lapX = lapC.getContext('2d'), lapTex = new THREE.CanvasTexture(lapC); lapTex.colorSpace = THREE.SRGBColorSpace; lapTex.anisotropy = 8;
+  LAP_DRAW = step => {
+    const w = 960, h = 630;
+    lapX.fillStyle = '#17181C'; lapX.fillRect(0, 0, w, h);
+    lapX.fillStyle = '#F2F0EC'; lapX.font = '700 108px ' + FONT + ', sans-serif'; lapX.fillText('Covexe', 60, 195);
+    lapX.font = '400 39px ' + FONT + ', sans-serif'; lapX.fillStyle = '#A7AAB3'; lapX.fillText('Systematic reviews, end to end', 63, 270);
+    ['Search', 'Screen', 'Extract', 'Analyse'].forEach((s, i) => {
+      lapX.fillStyle = i === step ? '#2F5BEA' : '#2A2C33';
+      lapX.fillRect(63 + i * 210, 375, 186, 90);
+      lapX.fillStyle = '#F2F0EC'; lapX.font = '500 33px ' + FONT + ', sans-serif'; lapX.fillText(s, 84 + i * 210, 432);
+    });
+    lapTex.needsUpdate = true;
+  };
+  LAP_DRAW(lapStep);
+  const scr = box(.7, .46, .025, M.metal, .02); scr.position.set(0, 1.07, -.18); scr.rotation.x = -.2; g.add(scr);
+  LAP_MAT = new THREE.MeshBasicMaterial({ map: lapTex, color: 0xffffff });
+  const disp = new THREE.Mesh(new THREE.PlaneGeometry(.64, .4), LAP_MAT); disp.position.set(0, 1.07, -.165); disp.rotation.x = -.2; g.add(disp);
+  station('tools', g, [1.8, 0, 1.6], [2.7, 1.0, .9]); }
+
+// the guide
+const ghost = createGhost(THREE, { camera: cam, canvas: renderer.domElement, px: PHONE ? 256 : 320 }); ghost.group.position.set(.4, 0, .9); ghost.group.rotation.y = Math.PI / 4; ghost.group.scale.setScalar(1.45); scene.add(ghost.group);
+let goal = ghost.group.position.clone(), from = goal.clone(), travel = 1;
+
+// the papers panel
+const extra = p => p.extra ? '<a href="' + p.extra.href + '">' + p.extra.label + ' →</a>' : '';
+const papersList = () => P.map(p => '<div class="item" data-p="' + p.id + '"><div class="t">' + p.title + (p.first ? '<span class="tag">first author</span>' : '') + '</div><div class="m">' + RS.authorHTML(p) + '. <i>' + p.journal + '</i> ' + p.where + '.</div>' + doi(p.doi) + extra(p) + '</div>').join('');
+
+// panel content
+const P = RS.papers, doi = d => '<a href="' + RS.doiUrl(d) + '" target="_blank" rel="noopener">doi:' + d + '</a>';
+const CONTENT = {
+  papers: { k: 'desk · published', h: 'Published papers', sub: 'Peer-reviewed, newest first.', body: papersList },
+  progress: { k: 'whiteboard · in progress', h: 'Working on', sub: 'Results stay private until each study is published.', body: () => RS.studies.map(s => '<div class="item"><div class="t">' + s.title + '<span class="tag">' + s.status.toLowerCase() + '</span></div><div class="m">' + s.about + ' ' + s.method + '.</div></div>').join('') },
+  data: { k: 'globe · data', h: 'Every country, one dot', sub: 'Adult obesity in 2022 for 200 countries and territories, from the data behind the Obesity paper. Red is highest.', body: () => '<a class="go" href="obesity-2026.html">Explore every country →</a>' },
+  field: { k: 'postcard · fieldwork', h: 'Hargeisa', sub: 'Paid field researcher on two school oral-health studies. Not an author on either.', body: () => RS.field.map(f => '<div class="item"><div class="t">' + f.title + '</div><div class="m"><i>' + f.journal + '</i> ' + f.where + '.</div>' + doi(f.doi) + '</div>').join('') },
+  tools: { k: 'laptop · tools', h: 'Covexe and the stack', sub: RS.covexe.about, body: () => '<a class="go" href="https://covexe.com" target="_blank" rel="noopener">covexe.com ↗</a><div class="item"><div class="m">' + RS.methods.join(' · ') + '</div></div>' }
+};
+const NAMES = { papers: 'Published papers', progress: 'In progress', data: 'Data', field: 'Fieldwork', tools: 'Tools' };
+const ORDER = ['papers', 'progress', 'data', 'field', 'tools'];
+// where each hint sits: just above its object
+const HINT_AT = { papers: [-1.95, 1.75, -3.0], progress: [-3.9, 3.05, .5], data: [1.9, 2.35, -2.6], field: [-.1, 3.25, -3.9], tools: [2.7, 1.55, .9] };
+const hintEls = {};
+const HOVER_TARGET = {}, hoverW = { papers: 0, progress: 0, data: 0, field: 0, tools: 0 };
+{ const box = document.getElementById('hints');
+  Object.keys(HINT_AT).forEach(id => {
+    const el = document.createElement('button'); el.type = 'button'; el.className = 'hint tag'; el.textContent = NAMES[id];
+    el.onclick = () => go(id);
+    el.onmouseenter = () => { el.classList.add('on'); el._over = true; HOVER_TARGET[id] = 1; };
+    el.onmouseleave = () => { el.classList.remove('on'); el._over = false; if (hovered !== id) HOVER_TARGET[id] = 0; };
+    box.appendChild(el); hintEls[id] = { el, p: new THREE.Vector3(...HINT_AT[id]) };
+  }); }
+const _hp = new THREE.Vector3();
+let lastCamKey = '', lastHoverKey = '';
+function placeHints() {
+  const camKey = cam.position.x.toFixed(4) + ',' + cam.position.y.toFixed(4) + ',' + cam.position.z.toFixed(4) + ',' + cam.zoom.toFixed(4) + ',' + innerWidth + 'x' + innerHeight;
+  const hovKey = (hovered || '') + ':' + ORDER.map(id => hintEls[id].el._over ? 1 : 0).join('');
+  if (camKey === lastCamKey && hovKey === lastHoverKey) return;
+  lastCamKey = camKey; lastHoverKey = hovKey;
+  for (const id in hintEls) {
+    const h = hintEls[id];
+    _hp.copy(h.p).project(cam);
+    h.el.style.transform = 'translate(' + ((_hp.x + 1) / 2 * innerWidth).toFixed(1) + 'px,' + ((1 - _hp.y) / 2 * innerHeight).toFixed(1) + 'px)' + ' translate(-50%,calc(-100% - 10px))';
+    h.el.classList.toggle('on', hovered === id || !!h.el._over);
+  }
+}
+const panel = document.getElementById('panel'), pc = document.getElementById('pc'), chips = document.getElementById('chips');
+let activeStation = null;
+Object.keys(NAMES).forEach(id => { const b = document.createElement('button'); b.textContent = NAMES[id]; b.dataset.id = id; b.setAttribute('aria-pressed', 'false'); b.onclick = () => go(id); chips.appendChild(b); });
+function go(id, pid) {
+  activeStation = id;
+  FOCUS.look.set(...AIM[id]); FOCUS.zoom = ZOOM[id] || 2;
+  const s = stations[id]; from = ghost.group.position.clone(); goal = s.stand.clone(); travel = 0; ghost.lookAt(s.look);
+  const c = CONTENT[id], si = ORDER.indexOf(id);
+  const navHTML = '<div class="pnav"><button type="button" id="p-prev">&larr; Previous</button><span>' + (si + 1) + ' / ' + ORDER.length + '</span><button type="button" id="p-next">Next &rarr;</button></div>';
+  pc.innerHTML = '<span class="k">' + c.k + '</span><h2>' + c.h + '</h2><p class="sub">' + c.sub + '</p>' + c.body() + navHTML;
+  pc.querySelector('#p-prev').onclick = () => go(ORDER[(si - 1 + ORDER.length) % ORDER.length]);
+  pc.querySelector('#p-next').onclick = () => go(ORDER[(si + 1) % ORDER.length]);
+  panel.classList.add('on');
+  panel.scrollTop = 0;
+  if (id === 'papers' && pid) { const el = pc.querySelector('[data-p="' + pid + '"]'); if (el) { el.classList.add('hl'); el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' }); } }
+  chips.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === id ? 'true' : 'false'));
+  setTimeout(() => ghost.wave(), 700);
+}
+function closePanel() {
+  activeStation = null;
+  panel.classList.remove('on'); FOCUS.look.copy(HOME()); FOCUS.zoom = 1; ghost.lookAt(null);
+  chips.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false'));
+}
+document.getElementById('px').onclick = closePanel;
+addEventListener('keydown', e => {
+  if (!panel.classList.contains('on')) return;
+  if (e.key === 'Escape') closePanel();
+  else if (e.key === 'ArrowLeft' && activeStation) { const si = ORDER.indexOf(activeStation); go(ORDER[(si - 1 + ORDER.length) % ORDER.length]); }
+  else if (e.key === 'ArrowRight' && activeStation) { const si = ORDER.indexOf(activeStation); go(ORDER[(si + 1) % ORDER.length]); }
+});
+new MutationObserver(() => document.documentElement.classList.toggle('pon', panel.classList.contains('on'))).observe(panel, { attributes: true, attributeFilter: ['class'] });
+
+// pointer: hover highlights, click goes to a station or pokes the guide
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), tip = document.getElementById('tip');
+let hovered = null, hoverPaper = null, px = 0, py = 0, SPX = 0, SPY = 0;   // SPX/SPY: the pointer, eased, for the gentle parallax
+let ptrDirty = false, ptrX = 0, ptrY = 0;
+renderer.domElement.addEventListener('pointermove', e => { ptrX = e.clientX; ptrY = e.clientY; ndc.set(ptrX / innerWidth * 2 - 1, -(ptrY / innerHeight * 2 - 1)); px = ndc.x; py = ndc.y; ptrDirty = true; });
+function pickHover() {
+  if (!ptrDirty) return; ptrDirty = false;
+  ray.setFromCamera(ndc, cam);
+  const hit = ray.intersectObjects([ghost.group, ...Object.values(stations).map(s => s.group)], true)[0];
+  hoverPaper = hit && hit.object.userData.paper || null;
+  const id = hit ? (hit.object.userData.station || (ghost.group.getObjectById(hit.object.id) ? 'ghost' : null)) : null;
+  if (id !== hovered) {
+    if (hovered && stations[hovered] && !hintEls[hovered]?.el._over) HOVER_TARGET[hovered] = 0;
+    hovered = id;
+    if (id && stations[id]) HOVER_TARGET[id] = 1;
+  }
+  renderer.domElement.style.cursor = id ? 'pointer' : '';
+  if (id && id !== 'ghost') { tip.textContent = hoverPaper ? JNAME[hoverPaper] + ' · ' + P.find(p => p.id === hoverPaper).year : NAMES[id]; tip.style.left = ptrX + 'px'; tip.style.top = ptrY + 'px'; tip.style.opacity = 1; } else tip.style.opacity = 0;
+}
+renderer.domElement.addEventListener('click', e => {
+  ptrX = e.clientX; ptrY = e.clientY; ndc.set(ptrX / innerWidth * 2 - 1, -(ptrY / innerHeight * 2 - 1)); ptrDirty = true; pickHover();   // a tap may come with no move before it
+  if (hovered === 'ghost') ghost.poke();
+  else if (hovered) go(hovered, hoverPaper);
+  else if (panel.classList.contains('on')) closePanel();
+});
+
+// styles and day/night
+const PAL = {
+  clay: { day: { bg: 0xECEAE6, floor: 0xE4E0D9, wall: 0xF2F0EC, wood: 0xC9B79C, dark: 0x2A2C33, acc: 0x2F5BEA, white: 0xFAFAF8, rug: 0xDCE3F1, metal: 0xBFC3CC, globe: 0xF4F3F0 },
+          night: { bg: 0x0D0F14, floor: 0x24262D, wall: 0x2C2F37, wood: 0x6B5A46, dark: 0x121318, acc: 0x5B7CFF, white: 0x3A3D46, rug: 0x283252, metal: 0x4A4E58, globe: 0x2E3138 } },
+  tint: { day: { bg: 0xF6ECE3, floor: 0xF2D6C4, wall: 0xD5EBE3, wood: 0xF0B49C, dark: 0x3B3F5C, acc: 0xFFB547, white: 0xFFF8F0, rug: 0xFBE3A6, metal: 0xC9CDE8, globe: 0xFFF8F0 },
+          night: { bg: 0x13112A, floor: 0x2A2650, wall: 0x2F2A5B, wood: 0x6E4A7A, dark: 0x100E24, acc: 0xFFB547, white: 0x3D3770, rug: 0x3A3170, metal: 0x4C4778, globe: 0x3A3566 } },
+  line: { day: { bg: 0xF7F6F2, ink: 0x1E2230 }, night: { bg: 0x0E2A47, ink: 0xD6E6FF } }
+};
+// your pick: Tint by day, Clay by night
+PAL.mix = { day: PAL.tint.day, night: PAL.clay.night };
+
+const STYLE = 'mix'; let NIGHT = window.SiteTheme ? SiteTheme.get() === 'dark' : true;
+const ROLES = ['floor', 'wall', 'wood', 'dark', 'acc', 'white', 'rug', 'metal', 'globe'];
+const tFrom = {}, tTo = {}; let k = 1, CA = 1;
+function targets() {
+  const p = STYLE === 'line' ? null : PAL[STYLE][NIGHT ? 'night' : 'day'];
+  const L = PAL.line[NIGHT ? 'night' : 'day'];
+  ROLES.forEach(r => { tFrom[r] = M[r].color.clone(); tTo[r] = new THREE.Color(p ? p[r] : L.bg); });
+  tFrom.bg = BG.clone(); tTo.bg = new THREE.Color(NIGHT ? 0x0D0D0C : (p ? p.bg : L.bg));
+  ROLES.forEach(r => { M[r].emissive = M[r].emissive || new THREE.Color(); M[r].emissiveIntensity = STYLE === 'line' ? 1 : 0; if (STYLE === 'line') M[r].emissive.set(L.bg); });
+  sun.castShadow = STYLE !== 'line';
+  hemi.intensity = NIGHT ? .18 : .7; sun.intensity = NIGHT ? .35 : 2.2; sun.color.set(NIGHT ? 0x9DB4FF : 0xfff4e6);
+  if (LAMP) LAMP.intensity = NIGHT ? 10 : 3; if (BULB) BULB.emissiveIntensity = NIGHT ? 3 : 1.2;
+  M.acc.emissive.set(STYLE === 'line' ? L.bg : 0x000000); if (STYLE !== 'line') M.acc.emissiveIntensity = 0;
+  DOTS.forEach(d => { d.emissiveIntensity = NIGHT ? 1.4 : 0; });
+  pane.material = holeMat; tFrom.ca = CA; tTo.ca = 0;
+  ghost.setNight(NIGHT);
+  renderer.toneMappingExposure = NIGHT ? 1.25 : 1.05;
+  document.documentElement.dataset.night = NIGHT ? '1' : '0';
+  document.documentElement.style.setProperty('--bg', '#' + tTo.bg.getHexString());
+  document.documentElement.style.setProperty('--bgc', '#' + tTo.bg.getHexString());
+  document.documentElement.style.background = '#' + tTo.bg.getHexString();
+  k = reduce ? 1 : 0;
+}
+targets(); ROLES.forEach(r => M[r].color.copy(tTo[r])); BG.copy(tTo.bg); CA = tTo.ca; k = 1;
+if (window.SiteTheme) SiteTheme.onChange(m => { NIGHT = m === 'dark'; targets(); });
+
+if (NAMES[QS.get('open')]) go(QS.get('open'), QS.get('paper'));
+
+// render loop
+const clock = new THREE.Clock(); let t = 0;
+document.getElementById('loading').remove();
+function tick() {
+  const dt = Math.min(.033, clock.getDelta()); t += dt;
+  if (travel < 1) { travel = Math.min(1, travel + dt * (reduce ? 10 : .9)); const e = travel < .5 ? 2 * travel * travel : 1 - Math.pow(-2 * travel + 2, 2) / 2; ghost.group.position.lerpVectors(from, goal, e); ghost.group.position.y = Math.sin(e * Math.PI) * .5; }
+  if (k < 1) { k = Math.min(1, k + dt / .7); const e = k * k * (3 - 2 * k); ROLES.forEach(r => M[r].color.copy(tFrom[r]).lerp(tTo[r], e)); BG.copy(tFrom.bg).lerp(tTo.bg, e); CA = tFrom.ca + (tTo.ca - tFrom.ca) * e; }
+  renderer.setClearColor(BG, CA);
+  ghost.update(dt, t);
+  const hk = reduce ? 1 : 1 - Math.exp(-dt * 10);
+  ORDER.forEach(id => { hoverW[id] += ((HOVER_TARGET[id] || 0) - hoverW[id]) * hk; });
+  const gl = stations.data.group.userData.globe;
+  if (!reduce) gl.rotation.y += dt * (.25 + .85 * hoverW.data);
+  const dotE = (NIGHT ? 1.4 : 0) + .45 * hoverW.data;
+  DOTS.forEach(d => { d.emissiveIntensity = dotE; });
+  PAPER_MESHES.forEach((m, i) => {
+    const active = hoverPaper ? m.userData.paper === hoverPaper : i === PAPER_MESHES.length - 1;
+    const lift = active ? hoverW.papers : hoverW.papers * .25;
+    m.position.y = m.userData.baseY + .045 * lift;
+    m.rotation.y = m.userData.baseRot + (active ? .04 * hoverW.papers : 0);
+  });
+  if (LAMP) LAMP.intensity = (NIGHT ? 10 : 3) + 2.2 * hoverW.papers;
+  NOTE_MESHES.forEach(m => { m.position.x = m.userData.baseX + .025 * hoverW.progress; });
+  if (FIELD_CLIP) FIELD_CLIP.position.y = FIELD_CLIP.userData.baseY + .028 * hoverW.field;
+  if (FIELD_PC) FIELD_PC.position.z = FIELD_PC.userData.baseZ + .02 * hoverW.field;
+  if (FIELD_PCB) FIELD_PCB.position.z = FIELD_PCB.userData.baseZ + .02 * hoverW.field;
+  if (!reduce && LAP_DRAW) {
+    lapTimer += dt * (1 + hoverW.tools * 1.3);
+    if (lapTimer >= 1.8) { lapTimer = 0; lapStep = (lapStep + 1) % 4; LAP_DRAW(lapStep); }
+  }
+  { const fk = reduce ? 1 : 1 - Math.exp(-dt * 3.2), mob = innerWidth < 760;
+    VIEW.look.lerp(FOCUS.look, fk); VIEW.zoom += (FOCUS.zoom - VIEW.zoom) * fk;
+    const want = panel.classList.contains('on') ? (mob ? -innerHeight * .31 : (Math.min(420, innerWidth - 48) + 24) / 2) : 0;
+    VIEW.off += (want - VIEW.off) * fk;
+    const wpp = (cam.right - cam.left) / VIEW.zoom / innerWidth;
+    _r.setFromMatrixColumn(cam.matrixWorld, 0); _u.setFromMatrixColumn(cam.matrixWorld, 1);
+    _t.copy(VIEW.look).addScaledVector(mob ? _u : _r, VIEW.off * wpp);
+    const par = reduce ? 0 : 1 / VIEW.zoom;
+    cam.position.copy(_t).add(OFF0); SPX += (px - SPX) * Math.min(1, dt * 4); SPY += (py - SPY) * Math.min(1, dt * 4);
+    cam.position.x += SPX * .35 * par; cam.position.y += SPY * .25 * par; cam.position.z -= SPX * .35 * par;
+    cam.lookAt(_t); if (Math.abs(cam.zoom - VIEW.zoom) > 1e-4) { cam.zoom = VIEW.zoom; cam.updateProjectionMatrix(); } }
+  pickHover();
+  placeHints();
+  renderer.render(scene, cam);
+}
+renderer.setAnimationLoop(tick);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) renderer.setAnimationLoop(null);
+  else { clock.getDelta(); renderer.setAnimationLoop(tick); }
+});
+</script>
+<script src="assets/stars.js"></script>
+<script src="assets/nav.js"></script>
+<script data-goatcounter="https://bookhaali.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</body>
+</html>
